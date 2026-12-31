@@ -120,7 +120,7 @@ object Engine {
         if (p.waitFor() != 0) throw IllegalStateException("falló ${cmd[0]}")
     }
 
-    fun install(c: Context) {
+    fun install(c: Context, cancelled: () -> Boolean = { false }) {
         if (installed(c)) return
         if (Build.SUPPORTED_ABIS.firstOrNull() != "arm64-v8a") throw IllegalStateException("Se necesita ARM64")
         update(State.INSTALLING, null)
@@ -131,7 +131,7 @@ object Engine {
         val need = meta.getProperty("unpacked").toLong() + size - archive.length()
         val free = StatFs(c.filesDir.absolutePath).availableBytes
         if (free < need) throw IllegalStateException("Faltan ${(need - free) / 1_000_000} MB libres")
-        download(meta.getProperty("url"), archive, size)
+        download(meta.getProperty("url"), archive, size, cancelled)
         say("Verificando SHA-256…")
         val digest = MessageDigest.getInstance("SHA-256")
         FileInputStream(archive).use { input ->
@@ -160,7 +160,7 @@ object Engine {
         if (!tmp.renameTo(dest)) throw IllegalStateException("No se pudo actualizar el servidor")
     }
 
-    private fun download(url: String, dest: File, size: Long) {
+    private fun download(url: String, dest: File, size: Long, cancelled: () -> Boolean) {
         if (dest.length() == size) return
         if (dest.length() > size) dest.delete()
         val have = dest.length()
@@ -176,6 +176,8 @@ object Engine {
             java.io.FileOutputStream(dest, status == 206).use { out ->
                 val buf = ByteArray(1 shl 16)
                 while (true) {
+                    // Lo ya descargado se conserva y se reanuda la próxima vez.
+                    if (cancelled()) throw InterruptedException("descarga detenida")
                     val n = input.read(buf)
                     if (n < 0) break
                     out.write(buf, 0, n)

@@ -43,8 +43,12 @@ class EngineService : Service() {
 
     private fun serve() {
         try {
-            Engine.install(this)
-            if (stopping) { Engine.update(State.STOPPED, null); return }
+            // Un solo instalador a la vez, aunque se apague y se vuelva a encender el motor.
+            synchronized(installLock) {
+                if (stopping) return
+                Engine.install(this) { stopping }
+            }
+            if (stopping) return
             killStaleServer()
             Engine.updateServer(this)
             Engine.update(State.STARTING, null)
@@ -71,6 +75,8 @@ class EngineService : Service() {
             if (!stopping) Engine.say("El servidor terminó (código $exit). Si tienes abierta la app IDF Motor o Termux, apaga ahí el servidor.")
             Engine.update(if (stopping) State.STOPPED else State.ERROR, null)
         } catch (e: Exception) {
+            // Apagado pedido: shutdown() ya dejó el estado en detenido.
+            if (stopping) return
             Engine.say("Error: ${e.message}")
             Engine.update(State.ERROR, null)
         } finally {
@@ -161,5 +167,6 @@ class EngineService : Service() {
     companion object {
         const val STOP = "stop"
         private const val CHANNEL = "engine"
+        private val installLock = Any()
     }
 }
