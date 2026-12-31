@@ -6,6 +6,7 @@ import com.example.ui.components.isShortWindow
 import androidx.compose.foundation.layout.height
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -106,6 +107,12 @@ class MainActivity : ComponentActivity() {
         handleLaunchIntent(intent)
         setContent {
             val darkTheme by viewModel.darkTheme.collectAsStateWithLifecycle()
+            // System icons follow the app's theme, which may differ from the phone's.
+            LaunchedEffect(darkTheme) {
+                val clear = android.graphics.Color.TRANSPARENT
+                val bars = if (darkTheme) SystemBarStyle.dark(clear) else SystemBarStyle.light(clear, clear)
+                enableEdgeToEdge(statusBarStyle = bars, navigationBarStyle = bars)
+            }
             IdfStudioTheme(darkTheme = darkTheme) {
                 IdfStudioAppShell(viewModel = viewModel, darkTheme = darkTheme)
             }

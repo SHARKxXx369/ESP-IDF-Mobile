@@ -383,14 +383,14 @@ fun MonitorScreen(
                 OutlinedTextField(
                     value = searchQuery,
                     onValueChange = { searchQuery = it },
-                    placeholder = { Text("Filter tag or text...", style = MaterialTheme.typography.bodySmall) },
+                    placeholder = { Text(if (isShort) "Filter..." else "Filter tag or text...", maxLines = 1, style = MaterialTheme.typography.bodySmall) },
                     singleLine = true,
                     textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = MonoFontFamily),
                     modifier = Modifier
                         .weight(1f)
                         .testTag("monitor_search_input")
                 )
-                if (!isShort) logActions()
+                if (!isShort || twoPanes) logActions()
             }
         }
         val chipsRow: @Composable () -> Unit = {
@@ -430,7 +430,7 @@ fun MonitorScreen(
                         }
                     )
                 }
-                if (isShort) logActions()
+                if (isShort && !twoPanes) logActions()
             }
         }
         val console: @Composable (Modifier) -> Unit = { m ->
@@ -486,6 +486,8 @@ fun MonitorScreen(
                                             text = line.timeLabel.take(8),
                                             fontFamily = MonoFontFamily,
                                             fontSize = 10.sp,
+                                            lineHeight = 15.sp,
+                                            modifier = Modifier.alignByBaseline(),
                                             color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
                                         )
                                         Text(
@@ -493,6 +495,8 @@ fun MonitorScreen(
                                             fontFamily = MonoFontFamily,
                                             fontSize = 11.sp,
                                             fontWeight = FontWeight.Bold,
+                                            lineHeight = 15.sp,
+                                            modifier = Modifier.alignByBaseline(),
                                             color = levelColor
                                         )
                                         Text(
@@ -500,6 +504,7 @@ fun MonitorScreen(
                                             fontFamily = MonoFontFamily,
                                             fontSize = 11.sp,
                                             lineHeight = 15.sp,
+                                            modifier = Modifier.alignByBaseline(),
                                             color = levelColor
                                         )
                                     }
@@ -628,7 +633,7 @@ fun MonitorScreen(
                 OutlinedTextField(
                     value = txInput,
                     onValueChange = { txInput = it },
-                    placeholder = { Text("Send serial command...", style = MaterialTheme.typography.bodySmall) },
+                    placeholder = { Text(if (isShort) "Command..." else "Send serial command...", maxLines = 1, style = MaterialTheme.typography.bodySmall) },
                     singleLine = true,
                     textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = MonoFontFamily),
                     modifier = Modifier
