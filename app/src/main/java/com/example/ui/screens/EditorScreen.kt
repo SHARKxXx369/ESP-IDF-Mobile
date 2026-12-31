@@ -1,5 +1,8 @@
 package com.example.ui.screens
 
+import com.example.ui.components.isShortWindow
+import androidx.compose.material3.TabIndicatorScope
+import androidx.compose.material3.PrimaryScrollableTabRow
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -98,8 +101,10 @@ fun EditorScreen(
         val isCompactPhone = maxWidth < 460.dp
         val isVeryNarrow = maxWidth < 360.dp
         val isWide = maxWidth >= 840.dp
+        val isShort = isShortWindow()
 
         Column(modifier = Modifier.fillMaxSize()) {
+            if (!isShort) {
             // Project Context Bar
             Row(
                 modifier = Modifier
@@ -139,23 +144,14 @@ fun EditorScreen(
                     compact = true
                 )
             }
+            }
 
             val tabLabels = if (isCompactPhone) {
                 listOf("Code", "sdkconfig", "Partitions")
             } else {
                 listOf("Code", "sdkconfig.defaults", "Partitions")
             }
-            PrimaryTabRow(
-                selectedTabIndex = tabIndex,
-                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                contentColor = MaterialTheme.colorScheme.onSurface,
-                indicator = {
-                    TabRowDefaults.PrimaryIndicator(
-                        modifier = Modifier.tabIndicatorOffset(tabIndex, matchContentSize = true),
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                }
-            ) {
+            val tabs: @Composable () -> Unit = {
                 tabLabels.forEachIndexed { idx, label ->
                     Tab(
                         selected = tabIndex == idx,
@@ -173,6 +169,35 @@ fun EditorScreen(
                         }
                     )
                 }
+            }
+            val indicator: @Composable TabIndicatorScope.() -> Unit = {
+                TabRowDefaults.PrimaryIndicator(
+                    modifier = Modifier.tabIndicatorOffset(tabIndex, matchContentSize = true),
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+            }
+            if (isShort) {
+                // One row instead of two: in a low window every row counts for the code.
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    PrimaryScrollableTabRow(
+                        selectedTabIndex = tabIndex,
+                        modifier = Modifier.weight(1f),
+                        edgePadding = 0.dp,
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                        indicator = indicator,
+                        tabs = tabs
+                    )
+                    BuildRunSplitButton(isBusy = isBuildBusy, onRun = onBuildRun, compact = true)
+                }
+            } else {
+                PrimaryTabRow(
+                    selectedTabIndex = tabIndex,
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                    contentColor = MaterialTheme.colorScheme.onSurface,
+                    indicator = indicator,
+                    tabs = tabs
+                )
             }
 
             when (tabIndex) {
@@ -203,8 +228,8 @@ fun EditorScreen(
                         sdkConfigContent = sdkConfigContent,
                         onUpdateEntry = onUpdateSdkConfig,
                         modifier = Modifier
-                            .fillMaxSize()
                             .widthIn(max = if (isWide) 1040.dp else 900.dp)
+                            .fillMaxSize()
                     )
                 }
                 else -> Box(
@@ -219,8 +244,8 @@ fun EditorScreen(
                         onChangeFlashSize = onChangeFlashSize,
                         onSavePartitions = onSavePartitions,
                         modifier = Modifier
-                            .fillMaxSize()
                             .widthIn(max = if (isWide) 1040.dp else 900.dp)
+                            .fillMaxSize()
                     )
                 }
             }

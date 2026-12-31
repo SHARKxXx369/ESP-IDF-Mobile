@@ -1,5 +1,6 @@
 package com.example.ui.components
 
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -110,8 +111,8 @@ fun NoUsbDeviceEmptyState(
     Box(modifier = modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
         Surface(
             modifier = Modifier
-                .fillMaxWidth()
-                .widthIn(max = 460.dp),
+                .widthIn(max = 460.dp)
+                .fillMaxWidth(),
             color = MaterialTheme.colorScheme.surfaceContainer,
             shape = MaterialTheme.shapes.large,
             tonalElevation = 1.dp
@@ -123,14 +124,14 @@ fun NoUsbDeviceEmptyState(
                     .padding(20.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                AsyncImage(
+                // In low windows the picture would push the button out of view.
+                if (LocalConfiguration.current.screenHeightDp >= 700) AsyncImage(
                     model = R.drawable.img_usb_empty_state_1798701163840,
                     contentDescription = stringResource(R.string.cd_usb_empty),
                     placeholder = previewPainter,
                     error = previewPainter,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
-                        .fillMaxWidth()
                         .heightIn(max = 200.dp)
                         .aspectRatio(16f / 10f)
                         .clip(MaterialTheme.shapes.medium)

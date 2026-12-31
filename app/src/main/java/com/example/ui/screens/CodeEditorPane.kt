@@ -1,5 +1,9 @@
 package com.example.ui.screens
 
+import com.example.ui.components.isShortWindow
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -108,11 +112,14 @@ fun CodeEditorPane(
         }
     }
 
+    val isShort = isShortWindow()
+    val isWide = LocalConfiguration.current.screenWidthDp >= 600
+
     Column(modifier = modifier.fillMaxSize()) {
+        val fileTabs: @Composable (Modifier) -> Unit = { stripModifier ->
         // Minimalist VS Code / Eclipse file tab strip
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
+            modifier = stripModifier
                 .background(MaterialTheme.colorScheme.surfaceContainerLowest)
                 .horizontalScroll(rememberScrollState()),
             verticalAlignment = Alignment.CenterVertically
@@ -121,8 +128,11 @@ fun CodeEditorPane(
                 val selected = file.id == editorState.selectedFileId
                 val shortName = tabLabels[file.relativePath] ?: file.relativePath
                 val labelText = if (selected && editorState.isDirty) "$shortName ●" else shortName
+                val requester = remember(file.id) { BringIntoViewRequester() }
+                if (selected) LaunchedEffect(file.id) { requester.bringIntoView() }
                 Column(
                     modifier = Modifier
+                        .bringIntoViewRequester(requester)
                         .width(IntrinsicSize.Max)
                         .clickable { onOpenFile(file) }
                         .background(
@@ -169,22 +179,8 @@ fun CodeEditorPane(
                 )
             }
         }
-        HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.outlineVariant)
-
-        // Toolbar: Undo / Redo / Mode / Delete / Save
-        Surface(
-            color = MaterialTheme.colorScheme.surfaceContainer,
-            modifier = Modifier
-                .fillMaxWidth()
-                .border(1.dp, MaterialTheme.colorScheme.outlineVariant)
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 8.dp, vertical = 2.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
+        }
+        val historyButtons: @Composable () -> Unit = {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     IconButton(
                         onClick = onUndo,
@@ -219,7 +215,8 @@ fun CodeEditorPane(
                         modifier = Modifier.padding(end = 4.dp)
                     )
                 }
-
+        }
+        val fileButtons: @Composable () -> Unit = {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (files.size > 1) {
                         IconButton(
@@ -248,7 +245,41 @@ fun CodeEditorPane(
                         )
                     }
                 }
+        }
+
+        if (isShort && isWide) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(MaterialTheme.colorScheme.surfaceContainerLowest),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                fileTabs(Modifier.weight(1f))
+                historyButtons()
+                fileButtons()
             }
+            HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.outlineVariant)
+        } else {
+            fileTabs(Modifier.fillMaxWidth())
+            HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.outlineVariant)
+            // Toolbar: Undo / Redo / Mode / Delete / Save
+        Surface(
+            color = MaterialTheme.colorScheme.surfaceContainer,
+            modifier = Modifier
+                .fillMaxWidth()
+                .border(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp, vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                historyButtons()
+                fileButtons()
+            }
+        }
         }
 
         // Main Code Surface
@@ -256,6 +287,7 @@ fun CodeEditorPane(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
+                .testTag("code_area")
                 .background(MaterialTheme.colorScheme.surfaceContainerLowest)
         ) {
             val editorMinWidth = (maxWidth - 76.dp).coerceAtLeast(680.dp)
@@ -322,6 +354,8 @@ fun CodeEditorPane(
             }
         }
 
+        // No room for snippets in a low window
+        if (!isShort) {
         // Snippet Quick-Insert Strip
         Surface(
             color = MaterialTheme.colorScheme.surfaceContainer,
@@ -356,6 +390,7 @@ fun CodeEditorPane(
                     )
                 }
             }
+        }
         }
     }
 

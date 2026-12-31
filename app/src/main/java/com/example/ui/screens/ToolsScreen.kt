@@ -98,8 +98,8 @@ fun ToolsScreen(
 
         LazyColumn(
             modifier = Modifier
-                .fillMaxSize()
-                .widthIn(max = if (isTablet) 1140.dp else 720.dp),
+                .widthIn(max = if (isTablet) 1140.dp else 720.dp)
+                .fillMaxSize(),
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {

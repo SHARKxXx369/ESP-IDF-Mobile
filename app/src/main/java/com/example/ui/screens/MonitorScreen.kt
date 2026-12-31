@@ -1,5 +1,8 @@
 package com.example.ui.screens
 
+import com.example.ui.components.isShortWindow
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -135,16 +138,12 @@ fun MonitorScreen(
     }
 
     BoxWithConstraints(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-        val isWide = maxWidth >= 840.dp
+        val isShort = isShortWindow()
+        val isWide = maxWidth >= 840.dp && !isShort
         val maxContentWidth = if (isWide) 1280.dp else 900.dp
+        val twoPanes = isShort && maxWidth >= 480.dp
 
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .widthIn(max = maxContentWidth)
-                .padding(horizontal = if (isWide) 16.dp else 12.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
+        val connectionCard: @Composable () -> Unit = {
             // Connection Header Card (single-row on wide tablets, stacked on phones)
             Surface(
                 shape = MaterialTheme.shapes.large,
@@ -331,23 +330,8 @@ fun MonitorScreen(
                     }
                 }
             }
-
-            // Search + Log Filter Chips + Actions
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                OutlinedTextField(
-                    value = searchQuery,
-                    onValueChange = { searchQuery = it },
-                    placeholder = { Text("Filter tag or text...", style = MaterialTheme.typography.bodySmall) },
-                    singleLine = true,
-                    textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = MonoFontFamily),
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("monitor_search_input")
-                )
+        }
+        val logActions: @Composable () -> Unit = {
                 IconButton(
                     onClick = {
                         if (!isPaused) {
@@ -380,8 +364,28 @@ fun MonitorScreen(
                 ) {
                     Icon(Icons.Rounded.Download, stringResource(R.string.cd_export_logs))
                 }
+        }
+        val searchRow: @Composable () -> Unit = {
+            // Search + Log Filter Chips + Actions
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedTextField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
+                    placeholder = { Text("Filter tag or text...", style = MaterialTheme.typography.bodySmall) },
+                    singleLine = true,
+                    textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = MonoFontFamily),
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("monitor_search_input")
+                )
+                if (!isShort) logActions()
             }
-
+        }
+        val chipsRow: @Composable () -> Unit = {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -417,23 +421,18 @@ fun MonitorScreen(
                             )
                         }
                     )
-                } else if (!tail.following && filteredLogs.isNotEmpty()) {
-                    FilterChip(
-                        selected = true,
-                        onClick = { tail.following = true },
-                        label = {
-                            Text("Jump to latest", fontFamily = MonoFontFamily)
-                        }
-                    )
                 }
+                if (isShort) logActions()
             }
-
+        }
+        val console: @Composable (Modifier) -> Unit = { m ->
+            Box(modifier = m.testTag("monitor_log_area")) {
             // Console Viewport
             if (devices.isEmpty() && logs.isEmpty()) {
                 Box(
                     modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth(),
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState()),
                     contentAlignment = Alignment.Center
                 ) {
                     NoUsbDeviceEmptyState(onRefresh = onRefreshUsb)
@@ -443,8 +442,7 @@ fun MonitorScreen(
                     shape = MaterialTheme.shapes.medium,
                     color = MaterialTheme.colorScheme.surfaceContainerLowest,
                     modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
+                        .fillMaxSize()
                         .border(1.dp, MaterialTheme.colorScheme.outlineVariant, MaterialTheme.shapes.medium)
                 ) {
                     if (filteredLogs.isEmpty()) {
@@ -596,7 +594,23 @@ fun MonitorScreen(
                     }
                 }
             }
-
+                if (!isPaused && !tail.following && filteredLogs.isNotEmpty()) {
+                    // Over the log: in the chip row it was cut off on phones.
+                    FilledTonalButton(
+                        onClick = { tail.following = true },
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(bottom = 8.dp)
+                            .testTag("jump_to_latest_button")
+                    ) {
+                        Icon(Icons.Rounded.ArrowDownward, null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Jump to latest", maxLines = 1)
+                    }
+                }
+            }
+        }
+        val commandBar: @Composable () -> Unit = {
             // TX Command Bar
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -649,7 +663,70 @@ fun MonitorScreen(
                     Icon(Icons.AutoMirrored.Rounded.Send, stringResource(R.string.cd_send_command), modifier = Modifier.size(18.dp))
                 }
             }
+        }
+
+        if (twoPanes) {
+            // Phone in landscape: controls on the left, log at full height on the right.
+            Row(
+                modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Column(
+                    modifier = Modifier.weight(0.42f).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    connectionCard()
+                    commandBar()
+                    searchRow()
+                }
+                Column(modifier = Modifier.weight(0.58f)) {
+                    chipsRow()
+                    console(Modifier.weight(1f).fillMaxWidth())
+                }
+            }
+        } else if (isShort) {
+            // Half of a split screen: only what is needed to follow the log.
+            Column(modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    StatusLed(active = connectedDevice != null)
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = connectedDevice?.chipLabel ?: devices.firstOrNull()?.chipLabel ?: "Serial Monitor",
+                        style = MaterialTheme.typography.titleSmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    IconButton(onClick = onPulseReset, enabled = connectedDevice != null) {
+                        Icon(Icons.Rounded.RestartAlt, "EN")
+                    }
+                    if (connectedDevice != null) {
+                        IconButton(onClick = onDisconnect) { Icon(Icons.Rounded.LinkOff, "Disconnect") }
+                    } else {
+                        IconButton(
+                            onClick = { devices.firstOrNull()?.let { onConnect(it, baudRate) } },
+                            enabled = devices.isNotEmpty() && !isUsbExclusiveBusy
+                        ) { Icon(Icons.Rounded.Link, "Connect") }
+                    }
+                }
+                chipsRow()
+                console(Modifier.weight(1f).fillMaxWidth().padding(bottom = 6.dp))
+            }
+        } else {
+        Column(
+            modifier = Modifier
+                .widthIn(max = maxContentWidth)
+                .fillMaxSize()
+                .padding(horizontal = if (isWide) 16.dp else 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+                connectionCard()
+                searchRow()
+                chipsRow()
+                console(Modifier.weight(1f).fillMaxWidth())
+                commandBar()
             Spacer(modifier = Modifier.height(2.dp))
+        }
         }
     }
 }

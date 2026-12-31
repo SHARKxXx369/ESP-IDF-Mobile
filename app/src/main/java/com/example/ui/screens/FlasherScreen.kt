@@ -133,8 +133,8 @@ fun FlasherScreen(
 
         LazyColumn(
             modifier = Modifier
-                .fillMaxSize()
-                .widthIn(max = if (isWide) 1160.dp else 720.dp),
+                .widthIn(max = if (isWide) 1160.dp else 720.dp)
+                .fillMaxSize(),
             contentPadding = PaddingValues(horizontal = if (isNarrow) 12.dp else 16.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
@@ -160,6 +160,7 @@ fun FlasherScreen(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Row(
+                                    modifier = Modifier.weight(1f),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
@@ -211,7 +212,7 @@ fun FlasherScreen(
                             ) {
                                 Icon(Icons.Rounded.Memory, null, modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text("Probe Chip (ROM SYNC + READ_REG)")
+                                Text("Probe Chip", maxLines = 1)
                             }
                         }
                     }

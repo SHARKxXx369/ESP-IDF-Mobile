@@ -2,11 +2,24 @@ package com.example
 
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.hardware.usb.UsbDevice
 import android.view.View
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeDown
+import androidx.lifecycle.ViewModelProvider
 import androidx.test.core.app.ActivityScenario
+import com.example.domain.BuildProgress
+import com.example.domain.BuildRunState
+import com.example.domain.BuildSize
+import com.example.hardware.AttachedUsbDevice
+import com.example.hardware.UsbDriverType
+import com.example.ui.viewmodel.BuildPanelUiState
+import com.example.ui.viewmodel.MainViewModel
+import kotlinx.coroutines.flow.MutableStateFlow
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -14,6 +27,7 @@ import org.robolectric.ParameterizedRobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadow.api.Shadow
 import java.io.File
 
 /**
@@ -34,30 +48,94 @@ class ScreenRatiosTest(private val label: String, private val w: Int, private va
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             compose.waitForIdle()
             shot(scenario, "projects")
-            val nav = if (compose.onAllNodes(hasTestTag("rail_monitor")).fetchSemanticsNodes().isNotEmpty()) "rail" else "nav"
-            for (screen in listOf("editor", "monitor", "flasher", "tools")) {
-                compose.onNode(hasTestTag("${nav}_$screen")).performClick()
-                if (screen == "monitor") scenario.onActivity { feedLogs(it) }
-                compose.waitForIdle()
-                shot(scenario, screen)
-            }
+            open("flasher")
+            shot(scenario, "flasher-sin-placa")
+
+            scenario.onActivity { connectFakeBoard(it) }
+            open("flasher")
+            shot(scenario, "flasher")
+            open("tools")
+            shot(scenario, "tools")
+            open("editor")
+            shot(scenario, "editor")
+            assertUsable("code_area")
+
+            open("monitor")
+            scenario.onActivity { feedLogs(it) }
+            compose.waitForIdle()
+            shot(scenario, "monitor")
+            assertUsable("monitor_log_area")
+            compose.onNode(hasTestTag("monitor_log_area")).performTouchInput { swipeDown() }
+            compose.waitForIdle()
+            shot(scenario, "monitor-arriba")
+            // Whole button inside the window: it used to be cut off next to the filters.
+            val jump = compose.onNode(hasTestTag("jump_to_latest_button")).fetchSemanticsNode()
+            assertTrue("Jump to latest cut off", jump.boundsInRoot.width >= jump.size.width)
+
+            scenario.onActivity { showBuildPanel(it) }
+            compose.waitForIdle()
+            shot(scenario, "panel")
+            assertUsable("build_log_area")
         }
     }
 
-    private fun feedLogs(activity: MainActivity) {
-        val usb = (activity.application as IdfStudioApp).container.usbSerialManager
-        val feed = usb.javaClass.getDeclaredMethod("handleIncomingChunk", String::class.java).apply { isAccessible = true }
-        for (i in 1..40) feed.invoke(usb, "I (${i * 1000}) esp32s3_blink: LED state: ${if (i % 2 == 0) "ON" else "OFF"}\n")
+    private fun open(screen: String) {
+        val rail = compose.onAllNodes(hasTestTag("rail_$screen")).fetchSemanticsNodes().isNotEmpty()
+        compose.onNode(hasTestTag("${if (rail) "rail" else "nav"}_$screen")).performClick()
+        compose.waitForIdle()
     }
 
+    /** At least five or six lines of text must fit. */
+    private fun assertUsable(tag: String) {
+        val height = compose.onNode(hasTestTag(tag)).fetchSemanticsNode().boundsInRoot.height
+        assertTrue("$tag is only $height dp high at $label", height >= 90f)
+    }
+
+    private fun usb(activity: MainActivity) = (activity.application as IdfStudioApp).container.usbSerialManager
+
+    @Suppress("UNCHECKED_CAST")
+    private fun <T> flow(owner: Any, name: String): MutableStateFlow<T> =
+        owner.javaClass.getDeclaredField(name).apply { isAccessible = true }.get(owner) as MutableStateFlow<T>
+
+    private fun connectFakeBoard(activity: MainActivity) {
+        val board = AttachedUsbDevice(
+            "/dev/bus/usb/001/002", 0x303A, 0x1001, "ESP32-S3/C3/C6/H2 USB-Serial/JTAG",
+            UsbDriverType.CDC_ACM, true, Shadow.newInstanceOf(UsbDevice::class.java)
+        )
+        flow<List<AttachedUsbDevice>>(usb(activity), "_devices").value = listOf(board)
+        flow<AttachedUsbDevice?>(usb(activity), "_connectedDevice").value = board
+    }
+
+    private fun feedLogs(activity: MainActivity) {
+        val usb = usb(activity)
+        val feed = usb.javaClass.getDeclaredMethod("handleIncomingChunk", String::class.java).apply { isAccessible = true }
+        for (i in 1..60) feed.invoke(usb, "I (${i * 1000}) esp32s3_blink: LED state: ${if (i % 2 == 0) "ON" else "OFF"}\n")
+    }
+
+    private fun showBuildPanel(activity: MainActivity) {
+        val vm = ViewModelProvider(activity)[MainViewModel::class.java]
+        val state = flow<BuildPanelUiState>(vm.buildController, "_state")
+        state.value = state.value.copy(
+            runState = BuildRunState.Building("job", "running", BuildProgress(300, 573)),
+            size = BuildSize(190_000, 1_572_864),
+            logLines = (1..80).map { "[$it/573] Building C object esp-idf/main/CMakeFiles/__idf_main.dir/file$it.c.obj" },
+            elapsedS = 60.0
+        )
+        vm.setShowBuildPanel(true)
+    }
+
+    /** Draws every window of the app: sheets live in their own one. */
     private fun shot(scenario: ActivityScenario<MainActivity>, name: String) {
         val dir = System.getenv("SCREENSHOTS_DIR") ?: return
-        scenario.onActivity { activity ->
+        scenario.onActivity {
             val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-            val view: View = activity.window.decorView
-            view.draw(Canvas(bitmap))
+            val canvas = Canvas(bitmap)
+            val wm = Class.forName("android.view.WindowManagerGlobal")
+            val global = wm.getMethod("getInstance").invoke(null)
+            val views = wm.getDeclaredField("mViews").apply { isAccessible = true }.get(global) as List<*>
+            views.forEach { (it as View).draw(canvas) }
             File(dir).mkdirs()
-            File(dir, "${label}_$name.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            File(dir, "${label}_$name.png").outputStream().use { out -> bitmap.compress(Bitmap.CompressFormat.PNG, 100, out) }
         }
     }
 

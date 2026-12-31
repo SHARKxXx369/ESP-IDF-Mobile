@@ -2,6 +2,8 @@ package com.example
 
 import android.content.Intent
 import android.os.Bundle
+import com.example.ui.components.isShortWindow
+import androidx.compose.foundation.layout.height
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -226,6 +228,7 @@ private fun IdfStudioAppShell(
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val useRail = maxWidth >= 600.dp
+        val shortWindow = isShortWindow()
 
         Scaffold(
             modifier = Modifier.fillMaxSize(),
@@ -236,7 +239,11 @@ private fun IdfStudioAppShell(
                 if (!useRail) {
                     Column {
                         HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.outlineVariant)
-                        NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest) {
+                        NavigationBar(
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+                            // The system inset is already applied by Scaffold's content insets.
+                            modifier = if (shortWindow) Modifier.height(56.dp) else Modifier
+                        ) {
                             navItems.forEach { item ->
                                 val selected = currentRoute == item.destination.route
                                 NavigationBarItem(
@@ -249,12 +256,14 @@ private fun IdfStudioAppShell(
                                             contentDescription = stringResource(item.labelRes)
                                         )
                                     },
-                                    label = {
-                                        Text(
-                                            text = stringResource(item.labelRes),
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
+                                    label = if (shortWindow) null else {
+                                        {
+                                            Text(
+                                                text = stringResource(item.labelRes),
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
                                     },
                                     colors = NavigationBarItemDefaults.colors(
                                         selectedIconColor = MaterialTheme.colorScheme.onSurface,

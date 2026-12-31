@@ -1,5 +1,6 @@
 package com.example.ui.components
 
+import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -94,6 +95,7 @@ fun BuildPanelSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         sheetMaxWidth = 840.dp,
+        dragHandle = if (isShortWindow()) null else ({ BottomSheetDefaults.DragHandle() }),
         containerColor = MaterialTheme.colorScheme.surfaceContainer
     ) {
         BuildPanelContent(
@@ -155,15 +157,16 @@ private fun BuildPanelContent(
 ) {
     val codeColors = LocalCodeColors.current
     val clipboard = LocalClipboardManager.current
+    val isShort = isShortWindow()
 
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .fillMaxHeight(0.84f)
+            .fillMaxHeight(if (isShort) 1f else 0.84f)
             .navigationBarsPadding()
             .padding(horizontal = 16.dp)
             .padding(bottom = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+        verticalArrangement = Arrangement.spacedBy(if (isShort) 4.dp else 10.dp)
     ) {
         // Header + Cancel/Close
         Row(
@@ -186,6 +189,10 @@ private fun BuildPanelContent(
                     if (state.elapsedS > 0.0) {
                         if (isNotEmpty()) append(" • ")
                         append(String.format(Locale.US, "%.1fs", state.elapsedS))
+                    }
+                    state.size?.takeIf { isShort && it.partitionBytes > 0L }?.let {
+                        if (isNotEmpty()) append(" • ")
+                        append("${PartitionTable.formatBytes(it.appBytes)} (${it.usedPercent}%)")
                     }
                 }
                 if (subtitle.isNotEmpty()) {
@@ -262,7 +269,7 @@ private fun BuildPanelContent(
         }
 
         // App size / partition usage when build finished
-        state.size?.takeIf { it.partitionBytes > 0L }?.let { sz ->
+        state.size?.takeIf { !isShort && it.partitionBytes > 0L }?.let { sz ->
             val pct = sz.usedPercent
             Surface(
                 shape = MaterialTheme.shapes.medium,
@@ -529,6 +536,7 @@ private fun BuildLogView(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
+                .testTag("build_log_area")
                 .border(1.dp, MaterialTheme.colorScheme.outlineVariant, MaterialTheme.shapes.medium)
         ) {
             if (lines.isEmpty()) {
