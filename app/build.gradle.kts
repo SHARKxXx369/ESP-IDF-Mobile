@@ -16,8 +16,8 @@ android {
     applicationId = "com.aistudio.idfstudio.kxmpqr"
     minSdk = 24
     targetSdk = 37
-    versionCode = 12
-    versionName = "7.4.1"
+    versionCode = 13
+    versionName = "7.4.2"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }

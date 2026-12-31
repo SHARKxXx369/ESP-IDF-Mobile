@@ -59,8 +59,10 @@ class UsbSerialManager(private val context: Context) {
         /**
          * Strips stray non-printable bytes (control chars / replacement chars) that appear
          * before `ESP-ROM:` on board reset, and drops lines containing only non-printable noise.
+         * Colors are removed here, on the whole line, because a USB read can end in the middle of a color code.
          */
-        fun sanitizeBootLine(raw: String): String {
+        fun sanitizeBootLine(rawLine: String): String {
+            val raw = ANSI_ESCAPE.replace(rawLine, "")
             val trimmedCr = raw.trimEnd('\r')
             if (trimmedCr.isEmpty()) return ""
             val romIdx = trimmedCr.indexOf(ESP_ROM_MARKER)
@@ -445,10 +447,9 @@ class UsbSerialManager(private val context: Context) {
     }
 
     private fun handleIncomingChunk(chunk: String) {
-        val cleaned = ANSI_ESCAPE.replace(chunk, "")
         synchronized(logLock) {
             val newLines = mutableListOf<SerialLogLine>()
-            cleaned.forEach { ch ->
+            chunk.forEach { ch ->
                 when (ch) {
                     '\n' -> {
                         val lineText = sanitizeBootLine(partialLine.toString())

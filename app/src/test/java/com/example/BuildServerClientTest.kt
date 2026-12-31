@@ -359,5 +359,9 @@ class BuildServerClientTest {
         assertEquals("ESP-ROM:esp32s3-20210327", UsbSerialManager.sanitizeBootLine(dirty))
         assertEquals("", UsbSerialManager.sanitizeBootLine("\u0000\uFFFD\u0001\r"))
         assertEquals("I (123) main: Hello world!", UsbSerialManager.sanitizeBootLine("I (123) main: Hello world!\r"))
+        assertEquals(
+            "I (1286) esp32s3_blink: LED state: ON",
+            UsbSerialManager.sanitizeBootLine("\u001B[0;32mI (1286) esp32s3_blink: LED state: ON\u001B[0m\r")
+        )
     }
 }
