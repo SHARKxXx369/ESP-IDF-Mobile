@@ -362,7 +362,7 @@ fun CodeEditorPane(
                             },
                             style = codeStyle,
                             textAlign = TextAlign.End,
-                            modifier = Modifier.width(38.dp).padding(end = 8.dp)
+                            modifier = Modifier.width(38.dp).padding(end = 8.dp).testTag("line_numbers")
                         )
                         Box(
                             modifier = Modifier
