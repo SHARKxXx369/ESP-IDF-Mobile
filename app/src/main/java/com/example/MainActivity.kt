@@ -60,6 +60,9 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.compose.foundation.layout.Column
 import com.example.domain.ServerStatus
+import com.example.engine.Engine
+import com.example.engine.EngineSheet
+import com.example.engine.startEngine
 import com.example.ui.components.BuildPanelSheet
 import com.example.ui.components.ServerAssistantSheet
 import com.example.ui.components.ServerStatusBar
@@ -104,6 +107,16 @@ class MainActivity : ComponentActivity() {
             IdfStudioTheme(darkTheme = darkTheme) {
                 IdfStudioAppShell(viewModel = viewModel, darkTheme = darkTheme)
             }
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // Con el entorno ya instalado, abrir la app basta para poder compilar.
+        if (Engine.bundled(this) && Engine.installed(this) && !Engine.stoppedByUser &&
+            (Engine.state == Engine.State.STOPPED || Engine.state == Engine.State.ERROR)
+        ) {
+            startEngine(this)
         }
     }
 
@@ -462,7 +475,9 @@ private fun IdfStudioAppShell(
         )
     }
 
-    if (showServerAssistant) {
+    if (showServerAssistant && Engine.bundled(context)) {
+        EngineSheet(onDismiss = { viewModel.setShowServerAssistant(false) })
+    } else if (showServerAssistant) {
         ServerAssistantSheet(
             serverStatus = buildPanelState.serverStatus,
             idfMotorInstalled = buildPanelState.idfMotorInstalled,

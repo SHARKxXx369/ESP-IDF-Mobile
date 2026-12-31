@@ -55,6 +55,8 @@ android {
       signingConfig = signingConfigs.getByName("debugConfig")
     }
   }
+  // proot (lo añade el CI) debe quedar como archivo real para poder ejecutarlo.
+  packaging { jniLibs { useLegacyPackaging = true } }
   compileOptions {
     sourceCompatibility = JavaVersion.VERSION_11
     targetCompatibility = JavaVersion.VERSION_11

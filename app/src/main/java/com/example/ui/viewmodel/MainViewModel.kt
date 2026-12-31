@@ -25,6 +25,7 @@ import com.example.hardware.BuildFolderImporter
 import com.example.hardware.FlashSegment
 import com.example.hardware.FlasherUiState
 import com.example.hardware.SerialLogLine
+import com.example.engine.Engine
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -152,6 +153,10 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
     val flasherState: StateFlow<FlasherUiState> = flasher.state
 
     init {
+        // Motor integrado: al quedar listo se conecta solo, sin abrir ningún diálogo.
+        viewModelScope.launch {
+            Engine.states.collect { if (it == Engine.State.READY) buildController.refreshHealth() }
+        }
         viewModelScope.launch {
             repo.ensureInitialStarterProject()
             val migrated = repo.migrateLegacySdkConfigIfNeeded()

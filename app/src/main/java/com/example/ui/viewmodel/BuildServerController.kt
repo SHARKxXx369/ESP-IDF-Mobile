@@ -25,6 +25,7 @@ import com.example.domain.ServerStatus
 import com.example.hardware.EspFlasherEngine
 import com.example.hardware.SerialLogLine
 import com.example.hardware.UsbSerialManager
+import com.example.engine.Engine
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -112,7 +113,7 @@ class BuildServerController(
     private val onSaveDraftBeforeBuild: suspend () -> Unit
 ) {
     private val _state = MutableStateFlow(
-        BuildPanelUiState(idfMotorInstalled = checkIdfMotorInstalled())
+        BuildPanelUiState(idfMotorInstalled = Engine.bundled(appContext) || checkIdfMotorInstalled())
     )
     val state: StateFlow<BuildPanelUiState> = _state.asStateFlow()
 
@@ -151,7 +152,7 @@ class BuildServerController(
     }
 
     fun refreshIdfMotorInstalled() {
-        _state.value = _state.value.copy(idfMotorInstalled = checkIdfMotorInstalled())
+        _state.value = _state.value.copy(idfMotorInstalled = Engine.bundled(appContext) || checkIdfMotorInstalled())
     }
 
     fun setAssistantVisible(visible: Boolean) {
@@ -192,8 +193,15 @@ class BuildServerController(
         )
     }
 
+    private fun syncBundledToken() {
+        if (!Engine.bundled(appContext)) return
+        val token = Engine.token(appContext) ?: return
+        if (token != tokenStore.getToken()) tokenStore.saveToken(token)
+    }
+
     suspend fun refreshHealth(): ServerStatus {
-        val idfMotor = checkIdfMotorInstalled()
+        val idfMotor = Engine.bundled(appContext) || checkIdfMotorInstalled()
+        syncBundledToken()
         val token = tokenStore.getToken()
         val result = client.health(token)
         val status = result.fold(
@@ -218,7 +226,11 @@ class BuildServerController(
             onFailure = { err ->
                 if (err is BuildServerException && err.isUnauthorized) {
                     tokenStore.clearToken()
-                    ServerStatus.Unpaired(errorMessage = "Session token rejected (401). Please pair again.")
+                    ServerStatus.Unpaired(errorMessage = if (Engine.bundled(appContext)) {
+                        "Another build server is using port 8765. Stop the separate IDF Motor app."
+                    } else {
+                        "Session token rejected (401). Please pair again."
+                    })
                 } else {
                     ServerStatus.Off
                 }
@@ -320,6 +332,7 @@ class BuildServerController(
                 onSaveDraftBeforeBuild()
 
                 // 2. Check /health and target support
+                syncBundledToken()
                 val token = tokenStore.getToken()
                 if (token.isNullOrBlank()) {
                     refreshHealth()
