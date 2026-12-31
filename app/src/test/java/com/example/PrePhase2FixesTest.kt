@@ -235,4 +235,106 @@ class PrePhase2FixesTest {
         assertFalse(ProjectZipManager.isExcludedDirectoryPath("my_app/main/build_info.h"))
         assertNotNull(ProjectZipManager)
     }
+
+    // --- Fixes #2 & #3: needsLegacyMigration, sdkconfig.defaults conversion, rename to sdkconfig.old, ZIP import migration ---
+    @Test
+    fun legacyMigrationConvertsDefaultsAndRenamesSdkConfigToOld() = kotlinx.coroutines.test.runTest {
+        val legacyDefaults = """
+            CONFIG_IDF_TARGET="esp32s3"
+            CONFIG_ESPTOOLPY_FLASHSIZE="4MB"
+        """.trimIndent()
+        assertTrue(SdkConfigParser.needsLegacyMigration(legacyDefaults))
+
+        val cleanDefaults = SdkConfigParser.migrateLegacySdkConfig(legacyDefaults)
+        assertFalse(SdkConfigParser.needsLegacyMigration(cleanDefaults))
+
+        val dao = InMemoryEspIdfDao()
+        val repo = com.example.data.ProjectRepository(dao)
+
+        // Case A: project with only legacy sdkconfig.defaults (no sdkconfig)
+        val projAId = dao.createProjectWithFiles(
+            com.example.data.local.EspProjectEntity(
+                name = "defaults_only",
+                targetId = "esp32s3",
+                templateName = "Blink",
+                description = "",
+                flashSizeMb = 2
+            ),
+            mapOf("sdkconfig.defaults" to legacyDefaults)
+        )
+
+        val migratedCount = repo.migrateLegacySdkConfigIfNeeded()
+        assertEquals(1, migratedCount)
+        val projAFiles = dao.getFilesForProject(projAId).associateBy { it.relativePath }
+        val updatedA = projAFiles["sdkconfig.defaults"]!!.content
+        assertTrue(updatedA.contains("CONFIG_ESPTOOLPY_FLASHSIZE_4MB=y"))
+        assertFalse(updatedA.contains("CONFIG_ESPTOOLPY_FLASHSIZE=\"4MB\""))
+        assertEquals(4, dao.getAllProjects().first { it.id == projAId }.flashSizeMb)
+
+        // Case B: imported ZIP containing BOTH sdkconfig and sdkconfig.defaults
+        val importedMenuconfig = "CONFIG_CUSTOM_MENU_OPTION=y\nCONFIG_IDF_CMAKE=y\n"
+        val imported = com.example.domain.ImportedZipProject(
+            name = "zip_both",
+            target = EspTarget.ESP32_S3,
+            flashSizeMb = 4,
+            files = mapOf(
+                "sdkconfig" to importedMenuconfig,
+                "sdkconfig.defaults" to legacyDefaults
+            )
+        )
+        val projBId = repo.importProject(imported)
+        val projBFiles = dao.getFilesForProject(projBId).associateBy { it.relativePath }
+        assertNull(projBFiles["sdkconfig"])
+        assertEquals(importedMenuconfig, projBFiles["sdkconfig.old"]?.content)
+        val updatedBDefaults = projBFiles["sdkconfig.defaults"]!!.content
+        assertTrue(updatedBDefaults.contains("CONFIG_ESPTOOLPY_FLASHSIZE_4MB=y"))
+        assertFalse(updatedBDefaults.contains("CONFIG_ESPTOOLPY_FLASHSIZE=\"4MB\""))
+    }
+
+    private class InMemoryEspIdfDao : com.example.data.local.EspIdfDao {
+        private var nextProjId = 1L
+        private var nextFileId = 1L
+        private val projects = mutableListOf<com.example.data.local.EspProjectEntity>()
+        private val files = mutableListOf<com.example.data.local.ProjectFileEntity>()
+
+        override fun observeProjects() = kotlinx.coroutines.flow.flowOf(projects.toList())
+        override fun observeProject(projectId: Long) = kotlinx.coroutines.flow.flowOf(projects.firstOrNull { it.id == projectId })
+        override suspend fun getAllProjects(): List<com.example.data.local.EspProjectEntity> = projects.toList()
+        override suspend fun getProjectCount(): Int = projects.size
+        override suspend fun insertProject(project: com.example.data.local.EspProjectEntity): Long {
+            val id = if (project.id == 0L) nextProjId++ else project.id
+            projects.removeAll { it.id == id }
+            projects.add(project.copy(id = id))
+            return id
+        }
+        override suspend fun updateProject(project: com.example.data.local.EspProjectEntity) {
+            projects.removeAll { it.id == project.id }
+            projects.add(project)
+        }
+        override suspend fun touchProject(projectId: Long, timestamp: Long) {
+            val idx = projects.indexOfFirst { it.id == projectId }
+            if (idx >= 0) projects[idx] = projects[idx].copy(updatedAt = timestamp)
+        }
+        override suspend fun deleteProjectById(projectId: Long) {
+            projects.removeAll { it.id == projectId }
+            files.removeAll { it.projectId == projectId }
+        }
+        override fun observeFilesForProject(projectId: Long) = kotlinx.coroutines.flow.flowOf(files.filter { it.projectId == projectId })
+        override fun observeAllFiles() = kotlinx.coroutines.flow.flowOf(files.toList())
+        override suspend fun getFilesForProject(projectId: Long) = files.filter { it.projectId == projectId }
+        override suspend fun getFileByPath(projectId: Long, path: String) =
+            files.firstOrNull { it.projectId == projectId && it.relativePath == path }
+        override suspend fun upsertFile(file: com.example.data.local.ProjectFileEntity): Long {
+            val id = if (file.id == 0L) nextFileId++ else file.id
+            files.removeAll { it.id == id || (it.projectId == file.projectId && it.relativePath == file.relativePath) }
+            files.add(file.copy(id = id))
+            return id
+        }
+        override suspend fun insertFiles(files: List<com.example.data.local.ProjectFileEntity>) {
+            files.forEach { upsertFile(it) }
+        }
+        override suspend fun deleteFileById(fileId: Long) {
+            files.removeAll { it.id == fileId }
+        }
+    }
 }

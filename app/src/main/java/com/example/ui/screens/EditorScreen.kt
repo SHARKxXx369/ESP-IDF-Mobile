@@ -34,9 +34,14 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.local.EspProjectEntity
 import com.example.data.local.ProjectFileEntity
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.LaunchedEffect
+import com.example.domain.BuildMode
 import com.example.domain.EspTarget
 import com.example.domain.PartitionEntry
 import com.example.domain.SdkConfigValue
+import com.example.ui.components.BuildRunSplitButton
 import com.example.ui.components.ChipTargetBadge
 import com.example.ui.theme.MonoFontFamily
 import com.example.ui.viewmodel.EditorState
@@ -48,6 +53,9 @@ fun EditorScreen(
     files: List<ProjectFileEntity>,
     editorState: EditorState,
     pendingPartitionResize: PendingPartitionResize?,
+    isBuildBusy: Boolean = false,
+    fileProblemLines: Map<String, Map<Int, Boolean>> = emptyMap(),
+    onBuildRun: (BuildMode) -> Unit = {},
     onOpenFile: (ProjectFileEntity) -> Unit,
     onDraftChange: (String) -> Unit,
     onInsertSnippet: (String) -> Unit,
@@ -76,6 +84,9 @@ fun EditorScreen(
     }
 
     var tabIndex by rememberSaveable { mutableIntStateOf(0) }
+    LaunchedEffect(editorState.jumpEventId) {
+        if (editorState.jumpEventId > 0L) tabIndex = 0
+    }
     val target = EspTarget.fromId(activeProject.targetId)
     val sdkConfigContent = files.firstOrNull { it.relativePath == "sdkconfig.defaults" }?.content
         ?: files.firstOrNull { it.relativePath == "sdkconfig" }?.content.orEmpty()
@@ -115,6 +126,12 @@ fun EditorScreen(
                     )
                 }
                 ChipTargetBadge(label = target.displayName)
+                Spacer(modifier = Modifier.width(8.dp))
+                BuildRunSplitButton(
+                    isBusy = isBuildBusy,
+                    onRun = onBuildRun,
+                    compact = true
+                )
             }
 
             PrimaryTabRow(
@@ -140,6 +157,7 @@ fun EditorScreen(
                 0 -> CodeEditorPane(
                     files = files,
                     editorState = editorState,
+                    fileProblemLines = fileProblemLines,
                     onOpenFile = onOpenFile,
                     onDraftChange = onDraftChange,
                     onInsertSnippet = onInsertSnippet,

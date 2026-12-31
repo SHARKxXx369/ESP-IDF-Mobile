@@ -117,4 +117,30 @@ class FlasherArgsParserTest {
         assertTrue(FlasherArgsParser.parse("""{ "flash_files": {} }""").isFailure)
         assertTrue(FlasherArgsParser.parse("""{ "flash_files": { "not_hex": "app.bin" } }""").isFailure)
     }
+
+    @Test
+    fun appObjectIdentifiesOtaAppAndLabelsItApplication() {
+        val json = """
+            {
+                "flash_files": {
+                    "0x0": "bootloader/bootloader.bin",
+                    "0x8000": "partition_table/partition-table.bin",
+                    "0x10000": "custom_data.bin",
+                    "0x20000": "ota_app.bin"
+                },
+                "app": { "offset": "0x20000", "file": "./ota_app.bin", "encrypted": "false" }
+            }
+        """.trimIndent()
+
+        val cfg = FlasherArgsParser.parse(json).getOrThrow()
+        val dataEntry = cfg.flashFiles.first { it.offset == 0x10000L }
+        val appEntry = cfg.flashFiles.first { it.offset == 0x20000L }
+
+        assertFalse(cfg.isAppEntry(dataEntry))
+        assertTrue(cfg.isAppEntry(appEntry))
+        assertEquals("custom_args_10000", com.example.hardware.BuildFolderImporter.segmentIdFor(dataEntry, cfg))
+        assertEquals("custom_data", com.example.hardware.BuildFolderImporter.segmentLabelFor(dataEntry, cfg))
+        assertEquals("app", com.example.hardware.BuildFolderImporter.segmentIdFor(appEntry, cfg))
+        assertEquals("Application", com.example.hardware.BuildFolderImporter.segmentLabelFor(appEntry, cfg))
+    }
 }

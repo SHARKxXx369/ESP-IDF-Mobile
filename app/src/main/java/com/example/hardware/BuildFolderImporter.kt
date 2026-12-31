@@ -53,13 +53,13 @@ object BuildFolderImporter {
                 val isPartitionTable = lowerPath.contains("partition")
                 val magicOk = if (isPartitionTable) null else (firstByte?.let { it == 0xE9.toByte() })
 
-                val baseId = segmentIdFor(entry)
+                val baseId = segmentIdFor(entry, config)
                 val uniqueId = if (usedIds.add(baseId)) baseId else "${baseId}_${entry.offset.toString(16)}"
                 usedIds.add(uniqueId)
 
                 FlashSegment(
                     id = uniqueId,
-                    label = segmentLabelFor(entry),
+                    label = segmentLabelFor(entry, config),
                     offsetHex = entry.offsetHex,
                     fileName = entry.relativePath,
                     uri = fileUri,
@@ -176,25 +176,25 @@ object BuildFolderImporter {
         return size to firstByte
     }
 
-    private fun segmentIdFor(entry: FlasherArgsFileEntry): String {
+    fun segmentIdFor(entry: FlasherArgsFileEntry, config: FlasherArgsConfig): String {
         val lower = entry.relativePath.lowercase()
         return when {
+            config.isAppEntry(entry) -> "app"
             lower.contains("bootloader") -> "bootloader"
             lower.contains("partition") -> "partitions"
             lower.contains("ota_data") -> "custom_ota_${entry.offset.toString(16)}"
-            entry.offset == 0x10000L -> "app"
             else -> "custom_args_${entry.offset.toString(16)}"
         }
     }
 
-    private fun segmentLabelFor(entry: FlasherArgsFileEntry): String {
+    fun segmentLabelFor(entry: FlasherArgsFileEntry, config: FlasherArgsConfig): String {
         val lower = entry.relativePath.lowercase()
         val baseName = entry.relativePath.substringAfterLast('/')
         return when {
+            config.isAppEntry(entry) -> "Application"
             lower.contains("bootloader") -> "Bootloader"
             lower.contains("partition") -> "Partition Table"
             lower.contains("ota_data") -> "OTA Data"
-            entry.offset == 0x10000L -> "app"
             else -> baseName.substringBeforeLast('.').ifBlank { baseName }
         }
     }

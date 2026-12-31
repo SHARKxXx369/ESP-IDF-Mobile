@@ -27,6 +27,24 @@ object ProjectZipManager {
             (segments.size == 1 && segments.first().lowercase() in excludedDirectories)
     }
 
+    fun buildZipBytes(
+        projectName: String,
+        files: List<Pair<String, String>>
+    ): ByteArray {
+        val rootFolder = ProjectTemplates.sanitizeProjectName(projectName)
+        val out = ByteArrayOutputStream()
+        ZipOutputStream(out).use { zos ->
+            files.forEach { (relativePath, content) ->
+                val normalized = relativePath.trimStart('/').replace('\\', '/')
+                val entry = ZipEntry("$rootFolder/$normalized")
+                zos.putNextEntry(entry)
+                zos.write(content.toByteArray(Charsets.UTF_8))
+                zos.closeEntry()
+            }
+        }
+        return out.toByteArray()
+    }
+
     suspend fun exportProjectToZip(
         resolver: ContentResolver,
         destUri: Uri,
@@ -34,17 +52,9 @@ object ProjectZipManager {
         files: List<Pair<String, String>>
     ): Result<Int> = withContext(Dispatchers.IO) {
         runCatching {
-            val rootFolder = ProjectTemplates.sanitizeProjectName(projectName)
+            val zipBytes = buildZipBytes(projectName, files)
             resolver.openOutputStream(destUri)?.use { os ->
-                ZipOutputStream(os).use { zos ->
-                    files.forEach { (relativePath, content) ->
-                        val normalized = relativePath.trimStart('/').replace('\\', '/')
-                        val entry = ZipEntry("$rootFolder/$normalized")
-                        zos.putNextEntry(entry)
-                        zos.write(content.toByteArray(Charsets.UTF_8))
-                        zos.closeEntry()
-                    }
-                }
+                os.write(zipBytes)
             } ?: error("Unable to open destination file stream")
             files.size
         }

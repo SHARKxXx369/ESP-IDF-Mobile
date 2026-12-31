@@ -248,18 +248,40 @@ fun highlightCodeLine(
 fun SyntaxCodeViewer(
     content: String,
     filePath: String,
+    problemLines: Map<Int, Boolean> = emptyMap(),
+    highlightLine: Int? = null,
     modifier: Modifier = Modifier
 ) {
     val codeColors = LocalCodeColors.current
     val lines = content.split("\n")
     Column(modifier = modifier) {
         lines.forEachIndexed { idx, line ->
-            Row(modifier = Modifier.fillMaxWidth().padding(vertical = 1.dp)) {
+            val lineNumber = idx + 1
+            val problemIsError = problemLines[lineNumber]
+            val isJumpTarget = highlightLine == lineNumber
+            val rowBg = when {
+                problemIsError == true -> MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.45f)
+                problemIsError == false -> codeColors.warn.copy(alpha = 0.16f)
+                isJumpTarget -> MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f)
+                else -> Color.Transparent
+            }
+            val numColor = when {
+                problemIsError == true -> MaterialTheme.colorScheme.error
+                problemIsError == false -> codeColors.warn
+                isJumpTarget -> MaterialTheme.colorScheme.secondary
+                else -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(rowBg)
+                    .padding(vertical = 1.dp)
+            ) {
                 Text(
-                    text = (idx + 1).toString().padStart(3, ' '),
+                    text = lineNumber.toString().padStart(3, ' '),
                     fontFamily = MonoFontFamily,
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+                    color = numColor,
                     modifier = Modifier.width(34.dp)
                 )
                 Text(

@@ -242,6 +242,24 @@ object SdkConfigParser {
     }
 
     /**
+     * Returns true if [content] contains any deprecated derived string keys (FLASHSIZE, FLASHMODE,
+     * FLASHFREQ, MONITOR_BAUD, LOG_DEFAULT_LEVEL) or internal build-system keys that need migration.
+     */
+    fun needsLegacyMigration(content: String): Boolean {
+        return content.lineSequence().any { rawLine ->
+            val trimmed = rawLine.trim()
+            val key = when {
+                trimmed.startsWith("# CONFIG_") && trimmed.endsWith(" is not set") ->
+                    trimmed.removePrefix("# ").removeSuffix(" is not set").trim()
+                trimmed.startsWith("CONFIG_") && trimmed.contains("=") ->
+                    trimmed.substringBefore("=").trim()
+                else -> return@any false
+            }
+            isDerivedOrRemovedKey(key) || isInternalKey(key)
+        }
+    }
+
+    /**
      * Migrates legacy `sdkconfig` content to clean ESP-IDF 6.1 `sdkconfig.defaults` format:
      * - converts derived strings (FLASHSIZE, FLASHMODE, LOG_DEFAULT_LEVEL) to Kconfig choice bools
      * - removes FLASHFREQ, MONITOR_BAUD, and internal build-system keys

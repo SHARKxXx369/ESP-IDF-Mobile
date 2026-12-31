@@ -32,30 +32,60 @@ class ProjectRepository(private val dao: EspIdfDao) {
     }
 
     /**
-     * Migrates any legacy project containing `sdkconfig` (which overrides `sdkconfig.defaults` in ESP-IDF)
-     * by converting its entries to Kconfig choice bools in `sdkconfig.defaults` and deleting `sdkconfig`.
+     * Migrates legacy projects:
+     * - Converts old derived string keys (e.g. CONFIG_ESPTOOLPY_FLASHSIZE="4MB") in existing `sdkconfig.defaults`.
+     * - If `sdkconfig` exists without `sdkconfig.defaults`, migrates its content into `sdkconfig.defaults`.
+     * - Renames `sdkconfig` to `sdkconfig.old` instead of deleting it so menuconfig settings are preserved.
      * Returns the number of migrated projects.
      */
     suspend fun migrateLegacySdkConfigIfNeeded(): Int {
         var migratedCount = 0
-        val allProjects = dao.getAllProjects()
-        allProjects.forEach { project ->
-            val files = dao.getFilesForProject(project.id)
-            val legacy = files.firstOrNull { it.relativePath == "sdkconfig" } ?: return@forEach
-            val defaults = files.firstOrNull { it.relativePath == "sdkconfig.defaults" }
+        dao.getAllProjects().forEach { project ->
+            if (migrateProjectSdkConfig(project)) {
+                migratedCount++
+            }
+        }
+        return migratedCount
+    }
+
+    private suspend fun migrateProjectSdkConfig(project: EspProjectEntity): Boolean {
+        val files = dao.getFilesForProject(project.id)
+        val legacy = files.firstOrNull { it.relativePath == "sdkconfig" }
+        val defaults = files.firstOrNull { it.relativePath == "sdkconfig.defaults" }
+        var changed = false
+        var updatedProject = project
+
+        if (defaults != null && SdkConfigParser.needsLegacyMigration(defaults.content)) {
+            val migratedDefaults = SdkConfigParser.migrateLegacySdkConfig(defaults.content)
+            saveFileByPath(project.id, "sdkconfig.defaults", migratedDefaults)
+            val parsedFlashMb = SdkConfigParser.readFlashSizeMb(migratedDefaults)
+            if (parsedFlashMb != null && parsedFlashMb != updatedProject.flashSizeMb) {
+                updatedProject = updatedProject.copy(flashSizeMb = parsedFlashMb)
+                updateProject(updatedProject)
+            }
+            changed = true
+        }
+
+        if (legacy != null) {
             if (defaults == null) {
                 val migrated = SdkConfigParser.migrateLegacySdkConfig(legacy.content)
                 saveFileByPath(project.id, "sdkconfig.defaults", migrated)
                 val parsedFlashMb = SdkConfigParser.readFlashSizeMb(migrated)
-                if (parsedFlashMb != null && parsedFlashMb != project.flashSizeMb) {
-                    updateProject(project.copy(flashSizeMb = parsedFlashMb))
+                if (parsedFlashMb != null && parsedFlashMb != updatedProject.flashSizeMb) {
+                    updatedProject = updatedProject.copy(flashSizeMb = parsedFlashMb)
+                    updateProject(updatedProject)
                 }
             }
+            // Rename sdkconfig -> sdkconfig.old so imported menuconfig settings are never lost
+            saveFileByPath(project.id, "sdkconfig.old", legacy.content)
             dao.deleteFileById(legacy.id)
-            dao.touchProject(project.id)
-            migratedCount++
+            changed = true
         }
-        return migratedCount
+
+        if (changed) {
+            dao.touchProject(project.id)
+        }
+        return changed
     }
 
     suspend fun createProject(
@@ -95,7 +125,9 @@ class ProjectRepository(private val dao: EspIdfDao) {
             description = "Imported from archive (${imported.files.size} files)",
             flashSizeMb = imported.flashSizeMb
         )
-        return dao.createProjectWithFiles(entity, imported.files)
+        val id = dao.createProjectWithFiles(entity, imported.files)
+        migrateProjectSdkConfig(entity.copy(id = id))
+        return id
     }
 
     suspend fun updateProject(project: EspProjectEntity) {

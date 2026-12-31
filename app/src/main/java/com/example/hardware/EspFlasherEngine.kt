@@ -75,12 +75,24 @@ class EspFlasherEngine(
     var onFlashSizeDetected: ((Int) -> Unit)? = null
     @Volatile var lastProbeAtMs: Long = 0L
         private set
+    @Volatile private var offsetsManuallyEdited: Boolean = false
+
+    fun markOffsetsManuallyEdited() {
+        offsetsManuallyEdited = true
+    }
 
     fun updateSegments(segments: List<FlashSegment>) {
         _state.value = _state.value.copy(segments = segments)
     }
 
-    fun applyTargetOffsets(target: EspTarget, appOffsetOverride: Long? = null) {
+    fun applyTargetOffsets(
+        target: EspTarget,
+        appOffsetOverride: Long? = null,
+        force: Boolean = false
+    ) {
+        if (_state.value.importedFolderName != null) return
+        if (!force && offsetsManuallyEdited) return
+        if (force) offsetsManuallyEdited = false
         val effectiveAppOffset = appOffsetOverride ?: target.appOffset
         val current = _state.value.segments.map { seg ->
             when (seg.id) {
@@ -128,6 +140,7 @@ class EspFlasherEngine(
     }
 
     fun applyImportedBuild(imported: ImportedBuildFolder) {
+        offsetsManuallyEdited = false
         val cfg = imported.config
         _state.value = _state.value.copy(
             segments = imported.segments,
@@ -237,7 +250,6 @@ class EspFlasherEngine(
                 detectedFlashIdHex = flashIdHex ?: _state.value.detectedFlashIdHex,
                 statusSuccess = "Detected $label ($magicHex)$flashSuffix"
             )
-            if (target != null) applyTargetOffsets(target)
         } catch (e: Exception) {
             appendLog("ERROR: ${e.message}")
             _state.value = _state.value.copy(statusError = e.message ?: "Probe failed")
@@ -251,24 +263,27 @@ class EspFlasherEngine(
 
     suspend fun flashSelectedSegments(
         resolver: ContentResolver,
-        device: AttachedUsbDevice
-    ) = withContext(Dispatchers.IO) {
+        device: AttachedUsbDevice,
+        expectedProjectTarget: EspTarget? = null,
+        onPhaseChanged: ((phase: String, segmentLabel: String?, progress: Float) -> Unit)? = null,
+        isCancelRequested: () -> Boolean = { false }
+    ): Boolean = withContext(Dispatchers.IO) {
         val ready = _state.value.segments.filter { it.uri != null && it.parsedOffset != null }
         if (ready.isEmpty()) {
             _state.value = _state.value.copy(statusError = "Select at least one .bin firmware file with a valid hex offset.")
-            return@withContext
+            return@withContext false
         }
         if (!usbSerialManager.usbManager.hasPermission(device.rawDevice)) {
             usbSerialManager.requestPermission(device)
             appendLog("Requesting USB permission before flashing...")
-            return@withContext
+            return@withContext false
         }
 
         if (!usbSerialManager.usbMutex.tryLock()) {
             val msg = "USB port is busy with another flash or probe operation. Please wait."
             appendLog("ERROR: $msg")
             _state.value = _state.value.copy(statusError = msg)
-            return@withContext
+            return@withContext false
         }
         usbSerialManager.setExclusiveFlashActive(true)
         usbSerialManager.releaseForFlashingLocked()
@@ -302,6 +317,7 @@ class EspFlasherEngine(
                 throw IllegalStateException("SYNC failed. Hold BOOT, tap EN/RESET, then retry.")
             }
 
+            onPhaseChanged?.invoke("probing", null, 0.02f)
             val detection = detectChip(proto)
             val detected = detection.target
             appendLog("Detected target: ${detected?.displayName ?: detection.idSummary}")
@@ -309,6 +325,13 @@ class EspFlasherEngine(
                 detectedTarget = detected,
                 detectedMagicHex = detection.idSummary
             )
+
+            if (expectedProjectTarget != null && detected != expectedProjectTarget) {
+                throw IllegalStateException(
+                    "Chip mismatch: project targets '${expectedProjectTarget.displayName}', " +
+                        "but connected device is ${detected?.displayName ?: "unknown (${detection.idSummary})"}. Flashing blocked."
+                )
+            }
 
             val expectedChip = _state.value.expectedChipId?.trim()?.takeIf { it.isNotEmpty() }
             if (expectedChip != null && !FlasherArgsParser.matchesChip(expectedChip, detected)) {
@@ -388,24 +411,32 @@ class EspFlasherEngine(
 
             val blockSize = EspRomProtocol.FLASH_WRITE_SIZE
             loaded.forEach { (seg, offset, rawBytes) ->
+                if (isCancelRequested()) {
+                    throw java.util.concurrent.CancellationException("Flashing cancelled by user.")
+                }
                 val numBlocks = (rawBytes.size + blockSize - 1) / blockSize
                 appendLog("Flashing ${seg.label} (${rawBytes.size} bytes, $numBlocks blocks) @ 0x${offset.toString(16)}...")
+                onPhaseChanged?.invoke("flashing", seg.label, (bytesSent.toFloat() / totalBytes.toFloat()).coerceIn(0f, 1f))
                 proto.flashBegin(rawBytes.size, numBlocks, blockSize, offset)
 
                 for (seq in 0 until numBlocks) {
+                    if (isCancelRequested()) {
+                        throw java.util.concurrent.CancellationException("Flashing cancelled by user.")
+                    }
                     val start = seq * blockSize
                     val end = minOf(start + blockSize, rawBytes.size)
                     val block = ByteArray(blockSize) { 0xFF.toByte() }
                     System.arraycopy(rawBytes, start, block, 0, end - start)
                     proto.flashBlock(block, seq)
                     bytesSent += (end - start)
-                    _state.value = _state.value.copy(
-                        progress = (bytesSent.toFloat() / totalBytes.toFloat()).coerceIn(0f, 1f)
-                    )
+                    val frac = (bytesSent.toFloat() / totalBytes.toFloat()).coerceIn(0f, 1f)
+                    _state.value = _state.value.copy(progress = frac)
+                    onPhaseChanged?.invoke("flashing", seg.label, frac)
                 }
 
                 val expectedMd5 = EspRomProtocol.computeLocalMd5Hex(rawBytes)
                 appendLog("Verifying ${seg.label} MD5 @ 0x${offset.toString(16)} (${rawBytes.size} bytes)...")
+                onPhaseChanged?.invoke("verifying", seg.label, (bytesSent.toFloat() / totalBytes.toFloat()).coerceIn(0f, 1f))
                 val actualMd5 = proto.spiFlashMd5(offset, rawBytes.size)
                 if (!actualMd5.equals(expectedMd5, ignoreCase = true)) {
                     throw IOException(
@@ -428,9 +459,11 @@ class EspFlasherEngine(
             )
             appendLog("Flash complete.")
             onFlashSucceeded?.invoke(reboot)
+            true
         } catch (e: Exception) {
             appendLog("ERROR: ${e.message}")
             _state.value = _state.value.copy(statusError = e.message ?: "Flashing failed.")
+            false
         } finally {
             driver.close()
             usbSerialManager.setExclusiveFlashActive(false)

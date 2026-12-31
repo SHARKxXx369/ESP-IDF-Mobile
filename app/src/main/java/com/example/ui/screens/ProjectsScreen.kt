@@ -71,11 +71,13 @@ import coil.compose.AsyncImage
 import com.example.R
 import com.example.data.local.EspProjectEntity
 import com.example.domain.BoardProfile
+import com.example.domain.BuildMode
 import com.example.domain.EspTarget
 import com.example.domain.LedType
 import com.example.domain.ProjectTemplateType
 import com.example.domain.ProjectTemplates
 import com.example.hardware.AttachedUsbDevice
+import com.example.ui.components.BuildRunSplitButton
 import com.example.ui.components.ChipTargetBadge
 import com.example.ui.components.StatusLed
 import com.example.ui.theme.MonoFontFamily
@@ -91,6 +93,8 @@ fun ProjectsScreen(
     fileCounts: Map<Long, Int>,
     usbDevices: List<AttachedUsbDevice>,
     detectedFlashMb: Int?,
+    isBuildBusy: Boolean = false,
+    onBuildRun: (BuildMode) -> Unit = {},
     onSelectProject: (EspProjectEntity) -> Unit,
     onCreateProject: (String, EspTarget, ProjectTemplateType, Int, Int, LedType) -> Unit,
     onDeleteProject: (EspProjectEntity) -> Unit,
@@ -200,6 +204,8 @@ fun ProjectsScreen(
                         project = project,
                         fileCount = fileCounts[project.id] ?: 0,
                         isActive = project.id == activeProjectId,
+                        isBuildBusy = isBuildBusy,
+                        onBuildRun = onBuildRun,
                         onOpen = { onSelectProject(project) },
                         onExport = {
                             pendingExport = project
@@ -386,6 +392,8 @@ private fun ProjectCard(
     project: EspProjectEntity,
     fileCount: Int,
     isActive: Boolean,
+    isBuildBusy: Boolean,
+    onBuildRun: (BuildMode) -> Unit,
     onOpen: () -> Unit,
     onExport: () -> Unit,
     onDelete: () -> Unit
@@ -492,6 +500,13 @@ private fun ProjectCard(
                     text = if (idfLabel != null) "IDF $idfLabel • $dateStr" else dateStr,
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            if (isActive) {
+                Spacer(modifier = Modifier.height(12.dp))
+                BuildRunSplitButton(
+                    isBusy = isBuildBusy,
+                    onRun = onBuildRun
                 )
             }
         }

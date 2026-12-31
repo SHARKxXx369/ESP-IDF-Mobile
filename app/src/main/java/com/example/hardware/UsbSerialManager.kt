@@ -54,6 +54,41 @@ class UsbSerialManager(private val context: Context) {
         const val MAX_PARTIAL_LINE_CHARS = 4096
         private val ANSI_ESCAPE = Regex("\u001B\\[[;\\d]*m")
         private val IDF_LOG_REGEX = Regex("^([EWIDV])\\s+\\((\\d+)\\)\\s+([^:]+):\\s*(.*)$")
+        private const val ESP_ROM_MARKER = "ESP-ROM:"
+
+        /**
+         * Strips stray non-printable bytes (control chars / replacement chars) that appear
+         * before `ESP-ROM:` on board reset, and drops lines containing only non-printable noise.
+         */
+        fun sanitizeBootLine(raw: String): String {
+            val trimmedCr = raw.trimEnd('\r')
+            if (trimmedCr.isEmpty()) return ""
+            val romIdx = trimmedCr.indexOf(ESP_ROM_MARKER)
+            if (romIdx > 0) {
+                val prefix = trimmedCr.substring(0, romIdx)
+                val hasPrintableBeforeRom = prefix.any { isPrintableSerialChar(it) && !it.isWhitespace() }
+                if (!hasPrintableBeforeRom || prefix.any { isGarbageSerialChar(it) }) {
+                    return trimmedCr.substring(romIdx)
+                }
+            }
+            val cleaned = trimmedCr.filterNot { isGarbageSerialChar(it) }
+            if (cleaned.none { isPrintableSerialChar(it) && !it.isWhitespace() }) {
+                return ""
+            }
+            return cleaned
+        }
+
+        private fun isGarbageSerialChar(ch: Char): Boolean {
+            val code = ch.code
+            return ch == '\uFFFD' ||
+                (code in 0x00..0x08) ||
+                code == 0x0B ||
+                code == 0x0C ||
+                (code in 0x0E..0x1F) ||
+                code == 0x7F
+        }
+
+        private fun isPrintableSerialChar(ch: Char): Boolean = !isGarbageSerialChar(ch)
     }
 
     val usbManager: UsbManager = context.getSystemService(Context.USB_SERVICE) as UsbManager
@@ -414,7 +449,7 @@ class UsbSerialManager(private val context: Context) {
             cleaned.forEach { ch ->
                 when (ch) {
                     '\n' -> {
-                        val lineText = partialLine.toString().trimEnd('\r')
+                        val lineText = sanitizeBootLine(partialLine.toString())
                         partialLine.setLength(0)
                         if (lineText.isNotEmpty()) newLines.add(parseLineLocked(lineText))
                     }
@@ -422,7 +457,8 @@ class UsbSerialManager(private val context: Context) {
                     else -> {
                         partialLine.append(ch)
                         if (partialLine.length >= MAX_PARTIAL_LINE_CHARS) {
-                            newLines.add(parseLineLocked(partialLine.toString()))
+                            val lineText = sanitizeBootLine(partialLine.toString())
+                            if (lineText.isNotEmpty()) newLines.add(parseLineLocked(lineText))
                             partialLine.setLength(0)
                         }
                     }

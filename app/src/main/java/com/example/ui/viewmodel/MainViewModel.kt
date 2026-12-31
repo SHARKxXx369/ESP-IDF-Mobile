@@ -9,6 +9,7 @@ import com.example.AppContainer
 import com.example.data.local.EspProjectEntity
 import com.example.data.local.ProjectFileEntity
 import com.example.domain.BoardProfile
+import com.example.domain.BuildMode
 import com.example.domain.EspTarget
 import com.example.domain.LedType
 import com.example.domain.PartitionEntry
@@ -50,7 +51,10 @@ data class EditorState(
     val savedContent: String = "",
     val isPreviewMode: Boolean = true,
     val undoStack: List<String> = emptyList(),
-    val redoStack: List<String> = emptyList()
+    val redoStack: List<String> = emptyList(),
+    val highlightLine: Int? = null,
+    val highlightColumn: Int? = null,
+    val jumpEventId: Long = 0L
 ) {
     val isDirty: Boolean get() = draftContent != savedContent
 }
@@ -84,6 +88,29 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
 
     private val _pendingPartitionResize = MutableStateFlow<PendingPartitionResize?>(null)
     val pendingPartitionResize: StateFlow<PendingPartitionResize?> = _pendingPartitionResize.asStateFlow()
+
+    private val _showBuildPanel = MutableStateFlow(false)
+    val showBuildPanel: StateFlow<Boolean> = _showBuildPanel.asStateFlow()
+
+    private val _showServerAssistant = MutableStateFlow(false)
+    val showServerAssistant: StateFlow<Boolean> = _showServerAssistant.asStateFlow()
+
+    val buildController: BuildServerController = BuildServerController(
+        appContext = container.appContext,
+        scope = viewModelScope,
+        client = container.buildServerClient,
+        tokenStore = container.buildServerTokenStore,
+        repo = repo,
+        usbManager = usbManager,
+        flasher = flasher,
+        onNotify = { msg -> emitMessage(msg) },
+        onRequestOpenBuildPanel = { tabIdx ->
+            buildController.setActiveTab(tabIdx)
+            _showBuildPanel.value = true
+        },
+        onSaveDraftBeforeBuild = { saveDirtyDraftNow() }
+    )
+    val buildPanelState: StateFlow<BuildPanelUiState> = buildController.state
 
     @Volatile private var reconnectingAfterFlash: Boolean = false
 
@@ -187,6 +214,19 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
                 }
             }
         }
+        // Inspect new serial monitor lines for ESP-IDF Backtrace lines when firmware came from Build & Run
+        viewModelScope.launch {
+            var lastSeenId = 0L
+            serialLogs.collect { lines ->
+                if (!buildController.state.value.firmwareFromBuildAndRun) {
+                    lastSeenId = lines.lastOrNull()?.id ?: lastSeenId
+                    return@collect
+                }
+                val newLines = if (lastSeenId == 0L) lines.takeLast(5) else lines.filter { it.id > lastSeenId }
+                newLines.forEach { buildController.inspectLogLineForBacktrace(it) }
+                lines.lastOrNull()?.id?.let { if (it > lastSeenId) lastSeenId = it }
+            }
+        }
     }
 
     /**
@@ -252,7 +292,7 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
         autosaveDirtyDraft()
         _activeProjectId.value = project.id
         if (flasher.state.value.importedFolderName == null) {
-            flasher.applyTargetOffsets(EspTarget.fromId(project.targetId))
+            flasher.applyTargetOffsets(EspTarget.fromId(project.targetId), force = true)
         }
     }
 
@@ -276,7 +316,7 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
             )
             _activeProjectId.value = id
             if (flasher.state.value.importedFolderName == null) {
-                flasher.applyTargetOffsets(target)
+                flasher.applyTargetOffsets(target, force = true)
             }
             emitMessage("Created ${name.trim().ifBlank { template.defaultName }} for ${target.displayName} (${flashSizeMb} MB)")
         }
@@ -336,8 +376,67 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
         }
     }
 
+    private suspend fun saveDirtyDraftNow() {
+        val cur = _editorState.value
+        if (!cur.isDirty) return
+        val fileId = cur.selectedFileId ?: return
+        val projectId = activeProject.value?.id ?: return
+        val path = cur.selectedFilePath
+        val contentToSave = cur.draftContent
+        repo.saveFileById(fileId, projectId, path, contentToSave)
+        _editorState.update { state ->
+            if (state.selectedFileId == fileId) state.copy(savedContent = contentToSave) else state
+        }
+    }
+
     fun autosaveOnBackground() {
         autosaveDirtyDraft()
+        buildController.onAppPause()
+    }
+
+    fun onAppForeground() {
+        buildController.onAppResume()
+        buildController.refreshTermuxInstalled()
+    }
+
+    fun setShowBuildPanel(visible: Boolean) {
+        _showBuildPanel.value = visible
+    }
+
+    fun setShowServerAssistant(visible: Boolean) {
+        _showServerAssistant.value = visible
+        buildController.setAssistantVisible(visible)
+    }
+
+    fun startBuild(resolver: ContentResolver, mode: BuildMode) {
+        val project = activeProject.value ?: run {
+            emitMessage("Select or create a project first.")
+            return
+        }
+        buildController.startBuild(resolver, project, mode)
+    }
+
+    fun jumpToProjectFileLocation(relativePath: String, line: Int?, column: Int? = null): Boolean {
+        val normalized = relativePath.replace('\\', '/').trimStart('/')
+        val files = activeProjectFiles.value
+        val target = files.firstOrNull { it.relativePath.replace('\\', '/').trimStart('/') == normalized }
+            ?: files.firstOrNull { it.relativePath.endsWith(normalized) }
+            ?: return false
+        if (_editorState.value.selectedFileId != target.id) {
+            autosaveDirtyDraft()
+        }
+        _editorState.value = EditorState(
+            selectedFileId = target.id,
+            selectedFilePath = target.relativePath,
+            draftContent = target.content,
+            savedContent = target.content,
+            isPreviewMode = true,
+            highlightLine = line,
+            highlightColumn = column,
+            jumpEventId = System.currentTimeMillis()
+        )
+        _showBuildPanel.value = false
+        return true
     }
 
     fun openFile(file: ProjectFileEntity) {
@@ -627,6 +726,7 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     fun updateSegmentOffset(segmentId: String, offsetHex: String) {
+        flasher.markOffsetsManuallyEdited()
         val updated = flasher.state.value.segments.map { seg ->
             if (seg.id == segmentId) seg.copy(offsetHex = offsetHex) else seg
         }
@@ -665,6 +765,7 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
                         )
                     }
                     container.prefs.edit().putString("last_build_folder_uri", treeUri.toString()).apply()
+                    buildController.markFirmwareNotFromBuildAndRun()
                     flasher.applyImportedBuild(imported)
                     emitMessage("Imported ${imported.segments.size} segment(s) from ${imported.folderName}")
                 }
@@ -678,6 +779,7 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
 
     fun clearImportedBuild() {
         container.prefs.edit().remove("last_build_folder_uri").apply()
+        buildController.markFirmwareNotFromBuildAndRun()
         flasher.clearImportedBuildMetadata()
     }
 

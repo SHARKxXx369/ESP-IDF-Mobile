@@ -53,6 +53,10 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import androidx.compose.foundation.layout.Column
+import com.example.ui.components.BuildPanelSheet
+import com.example.ui.components.ServerAssistantSheet
+import com.example.ui.components.ServerStatusBar
 import com.example.ui.screens.EditorScreen
 import com.example.ui.screens.FlasherScreen
 import com.example.ui.screens.MonitorScreen
@@ -61,6 +65,7 @@ import com.example.ui.screens.ToolsScreen
 import com.example.ui.theme.IdfStudioTheme
 import com.example.ui.viewmodel.AppDestination
 import com.example.ui.viewmodel.MainViewModel
+import kotlinx.coroutines.launch
 
 private data class NavItem(
     val destination: AppDestination,
@@ -143,6 +148,10 @@ private fun IdfStudioAppShell(
     val openMonitorEvent by viewModel.openMonitorEvent.collectAsStateWithLifecycle()
     val detectedFlashMb by viewModel.lastDetectedFlashMb.collectAsStateWithLifecycle()
     val pendingPartitionResize by viewModel.pendingPartitionResize.collectAsStateWithLifecycle()
+    val buildPanelState by viewModel.buildPanelState.collectAsStateWithLifecycle()
+    val showBuildPanel by viewModel.showBuildPanel.collectAsStateWithLifecycle()
+    val showServerAssistant by viewModel.showServerAssistant.collectAsStateWithLifecycle()
+    val uiScope = androidx.compose.runtime.rememberCoroutineScope()
 
     // Keep screen on while flashing or probing over USB
     val view = LocalView.current
@@ -156,12 +165,14 @@ private fun IdfStudioAppShell(
         }
     }
 
-    // Autosave dirty editor draft when app moves to background
+    // Autosave dirty editor draft when app moves to background & resume build polling on foreground
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_PAUSE || event == Lifecycle.Event.ON_STOP) {
-                viewModel.autosaveOnBackground()
+            when (event) {
+                Lifecycle.Event.ON_PAUSE, Lifecycle.Event.ON_STOP -> viewModel.autosaveOnBackground()
+                Lifecycle.Event.ON_RESUME -> viewModel.onAppForeground()
+                else -> Unit
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -249,11 +260,19 @@ private fun IdfStudioAppShell(
                     }
                 }
 
-                NavHost(
-                    navController = navController,
-                    startDestination = AppDestination.PROJECTS.route,
-                    modifier = Modifier.weight(1f)
-                ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    ServerStatusBar(
+                        serverStatus = buildPanelState.serverStatus,
+                        runState = buildPanelState.runState,
+                        awaitingBoardToFlash = buildPanelState.awaitingBoardToFlash,
+                        onOpenAssistant = { viewModel.setShowServerAssistant(true) },
+                        onOpenBuildPanel = { viewModel.setShowBuildPanel(true) }
+                    )
+                    NavHost(
+                        navController = navController,
+                        startDestination = AppDestination.PROJECTS.route,
+                        modifier = Modifier.weight(1f)
+                    ) {
                     composable(AppDestination.PROJECTS.route) {
                         ProjectsScreen(
                             projects = projects,
@@ -261,6 +280,8 @@ private fun IdfStudioAppShell(
                             fileCounts = fileCounts,
                             usbDevices = usbDevices,
                             detectedFlashMb = detectedFlashMb,
+                            isBuildBusy = buildPanelState.runState.isActive,
+                            onBuildRun = { mode -> viewModel.startBuild(context.contentResolver, mode) },
                             onSelectProject = { proj ->
                                 viewModel.selectProject(proj)
                                 navigateTo(AppDestination.EDITOR)
@@ -286,6 +307,9 @@ private fun IdfStudioAppShell(
                             files = activeFiles,
                             editorState = editorState,
                             pendingPartitionResize = pendingPartitionResize,
+                            isBuildBusy = buildPanelState.runState.isActive,
+                            fileProblemLines = buildPanelState.fileProblemLines,
+                            onBuildRun = { mode -> viewModel.startBuild(context.contentResolver, mode) },
                             onOpenFile = viewModel::openFile,
                             onDraftChange = viewModel::updateDraft,
                             onInsertSnippet = viewModel::insertSnippet,
@@ -311,6 +335,15 @@ private fun IdfStudioAppShell(
                             logs = serialLogs,
                             statusMessage = usbStatus,
                             isUsbExclusiveBusy = isUsbExclusiveBusy,
+                            decodedBacktraces = buildPanelState.decodedBacktraces,
+                            onOpenDecodedFrame = { frame ->
+                                val f = frame.file ?: return@MonitorScreen
+                                if (viewModel.jumpToProjectFileLocation(f, frame.line)) {
+                                    navigateTo(AppDestination.EDITOR)
+                                } else {
+                                    viewModel.emitMessage("File not in active project: $f")
+                                }
+                            },
                             onRefreshUsb = viewModel.usbManager::refreshDevices,
                             onConnect = { dev, baud -> viewModel.usbManager.connect(dev, baud) },
                             onDisconnect = { viewModel.usbManager.disconnect() },
@@ -355,7 +388,41 @@ private fun IdfStudioAppShell(
                         )
                     }
                 }
+                }
             }
         }
+    }
+
+    if (showBuildPanel) {
+        BuildPanelSheet(
+            state = buildPanelState,
+            onSelectTab = viewModel.buildController::setActiveTab,
+            onOpenProblem = { problem ->
+                val f = problem.file ?: return@BuildPanelSheet
+                if (viewModel.jumpToProjectFileLocation(f, problem.line, problem.column)) {
+                    navigateTo(AppDestination.EDITOR)
+                } else {
+                    viewModel.emitMessage("File not in active project: $f")
+                }
+            },
+            onCancel = viewModel.buildController::cancelActiveFlow,
+            onFlashNow = { viewModel.buildController.flashLastBuiltNow(context.contentResolver) },
+            onCopiedLog = { viewModel.emitMessage("Build log copied") },
+            onDismiss = { viewModel.setShowBuildPanel(false) }
+        )
+    }
+
+    if (showServerAssistant) {
+        ServerAssistantSheet(
+            serverStatus = buildPanelState.serverStatus,
+            termuxInstalled = buildPanelState.termuxInstalled,
+            usbDevices = usbDevices,
+            isPairing = buildPanelState.isPairing,
+            pairingError = buildPanelState.pairingError,
+            onPair = viewModel.buildController::pairWithCode,
+            onRetryHealth = { uiScope.launch { viewModel.buildController.refreshHealth() } },
+            onNotify = viewModel::emitMessage,
+            onDismiss = { viewModel.setShowServerAssistant(false) }
+        )
     }
 }

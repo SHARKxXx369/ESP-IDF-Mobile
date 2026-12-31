@@ -38,10 +38,12 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.SolidColor
@@ -61,6 +63,7 @@ import com.example.ui.viewmodel.EditorState
 fun CodeEditorPane(
     files: List<ProjectFileEntity>,
     editorState: EditorState,
+    fileProblemLines: Map<String, Map<Int, Boolean>> = emptyMap(),
     onOpenFile: (ProjectFileEntity) -> Unit,
     onDraftChange: (String) -> Unit,
     onInsertSnippet: (String) -> Unit,
@@ -75,6 +78,21 @@ fun CodeEditorPane(
     var showAddDialog by remember { mutableStateOf(false) }
     var showDeleteDialog by remember { mutableStateOf(false) }
     var newFilePath by remember { mutableStateOf("main/sensor.c") }
+    val vScrollState = rememberScrollState()
+    val density = LocalDensity.current
+    val activeProblemLines = remember(editorState.selectedFilePath, fileProblemLines) {
+        val norm = editorState.selectedFilePath.replace('\\', '/').trimStart('/')
+        fileProblemLines[norm]
+            ?: fileProblemLines.entries.firstOrNull { norm.endsWith(it.key) }?.value
+            ?: emptyMap()
+    }
+    LaunchedEffect(editorState.jumpEventId) {
+        val line = editorState.highlightLine ?: return@LaunchedEffect
+        if (editorState.jumpEventId > 0L && line > 1) {
+            val targetPx = with(density) { ((line - 1).coerceAtLeast(0) * 18.dp.toPx()).toInt() }
+            vScrollState.animateScrollTo(targetPx)
+        }
+    }
 
     val snippets = remember(editorState.selectedFilePath) {
         if (editorState.selectedFilePath.endsWith(".txt") || editorState.selectedFilePath.endsWith(".cmake")) {
@@ -205,26 +223,35 @@ fun CodeEditorPane(
                 .weight(1f)
                 .fillMaxWidth()
                 .background(MaterialTheme.colorScheme.surfaceContainerLowest)
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(vScrollState)
                 .horizontalScroll(rememberScrollState())
                 .padding(12.dp)
         ) {
             if (editorState.isPreviewMode) {
                 SyntaxCodeViewer(
                     content = editorState.draftContent,
-                    filePath = editorState.selectedFilePath
+                    filePath = editorState.selectedFilePath,
+                    problemLines = activeProblemLines,
+                    highlightLine = editorState.highlightLine
                 )
             } else {
                 val linesCount = editorState.draftContent.count { it == '\n' } + 1
                 Row(modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.width(34.dp)) {
                         for (i in 1..linesCount) {
+                            val isErr = activeProblemLines[i]
+                            val numColor = when {
+                                isErr == true -> MaterialTheme.colorScheme.error
+                                isErr == false -> com.example.ui.theme.LocalCodeColors.current.warn
+                                editorState.highlightLine == i -> MaterialTheme.colorScheme.secondary
+                                else -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
+                            }
                             Text(
                                 text = i.toString().padStart(3, ' '),
                                 fontFamily = MonoFontFamily,
                                 fontSize = 12.sp,
                                 lineHeight = 18.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
+                                color = numColor
                             )
                         }
                     }

@@ -48,4 +48,19 @@
     <string name="cd_clear_imported_build">Clear imported build folder metadata</string>
     <string name="cd_pause_logs">Pause serial monitor</string>
     <string name="cd_resume_logs">Resume serial monitor</string>
+
+    <string name="action_build_and_run">Build &amp; Run</string>
+    <string name="action_build_only">Build only</string>
+    <string name="action_clean_build">Clean build</string>
+    <string name="action_cancel_build">Cancel</string>
+    <string name="action_flash_now">Flash now</string>
+    <string name="action_copy_and_open_termux">Copy \"idf-server\" &amp; open Termux</string>
+    <string name="action_pair_server">Pair</string>
+    <string name="action_open_build_panel">Build Panel</string>
+    <string name="cd_server_status">Build server status</string>
+    <string name="cd_build_options">Build options menu</string>
+    <string name="cd_copy_build_log">Copy build log</string>
+    <string name="msg_compiled_connect_board">Compiled. Connect your board to flash.</string>
+    <string name="msg_idf_server_copied">Copied idf-server. Paste it in Termux and press Enter.</string>
+    <string name="msg_termux_not_installed">Termux is not installed. Command idf-server copied to clipboard.</string>
 </resources>

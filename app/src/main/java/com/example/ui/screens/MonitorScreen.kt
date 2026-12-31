@@ -65,6 +65,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
+import androidx.compose.foundation.clickable
+import com.example.domain.DecodeFrame
 import com.example.hardware.AttachedUsbDevice
 import com.example.hardware.SerialLogLevel
 import com.example.hardware.SerialLogLine
@@ -81,6 +83,8 @@ fun MonitorScreen(
     logs: List<SerialLogLine>,
     statusMessage: String?,
     isUsbExclusiveBusy: Boolean = false,
+    decodedBacktraces: Map<Long, List<DecodeFrame>> = emptyMap(),
+    onOpenDecodedFrame: (DecodeFrame) -> Unit = {},
     onRefreshUsb: () -> Unit,
     onConnect: (AttachedUsbDevice, Int) -> Unit,
     onDisconnect: () -> Unit,
@@ -451,30 +455,87 @@ fun MonitorScreen(
                                     SerialLogLevel.DEBUG -> MaterialTheme.colorScheme.secondary
                                     else -> MaterialTheme.colorScheme.onSurface
                                 }
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    Text(
-                                        text = line.timeLabel.substring(0, 8),
-                                        fontFamily = MonoFontFamily,
-                                        fontSize = 10.sp,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)
-                                    )
-                                    Text(
-                                        text = line.level.code,
-                                        fontFamily = MonoFontFamily,
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = levelColor
-                                    )
-                                    Text(
-                                        text = "${line.tag}: ${line.text}",
-                                        fontFamily = MonoFontFamily,
-                                        fontSize = 11.sp,
-                                        lineHeight = 15.sp,
-                                        color = levelColor
-                                    )
+                                Column(modifier = Modifier.fillMaxWidth()) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Text(
+                                            text = line.timeLabel.substring(0, 8),
+                                            fontFamily = MonoFontFamily,
+                                            fontSize = 10.sp,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)
+                                        )
+                                        Text(
+                                            text = line.level.code,
+                                            fontFamily = MonoFontFamily,
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = levelColor
+                                        )
+                                        Text(
+                                            text = "${line.tag}: ${line.text}",
+                                            fontFamily = MonoFontFamily,
+                                            fontSize = 11.sp,
+                                            lineHeight = 15.sp,
+                                            color = levelColor
+                                        )
+                                    }
+                                    val frames = decodedBacktraces[line.id]
+                                    if (!frames.isNullOrEmpty()) {
+                                        Column(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(start = 52.dp, top = 4.dp, bottom = 4.dp)
+                                                .background(
+                                                    MaterialTheme.colorScheme.surfaceContainer,
+                                                    RoundedCornerShape(6.dp)
+                                                )
+                                                .border(
+                                                    1.dp,
+                                                    MaterialTheme.colorScheme.outlineVariant,
+                                                    RoundedCornerShape(6.dp)
+                                                )
+                                                .padding(horizontal = 8.dp, vertical = 6.dp),
+                                            verticalArrangement = Arrangement.spacedBy(3.dp)
+                                        ) {
+                                            frames.forEachIndexed { idx, frame ->
+                                                val loc = buildString {
+                                                    if (!frame.file.isNullOrBlank()) {
+                                                        append(frame.file)
+                                                        if (frame.line != null) append(":${frame.line}")
+                                                    }
+                                                }
+                                                Row(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .then(
+                                                            if (frame.isNavigable) {
+                                                                Modifier.clickable { onOpenDecodedFrame(frame) }
+                                                            } else Modifier
+                                                        )
+                                                        .padding(vertical = 2.dp),
+                                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                                ) {
+                                                    Text(
+                                                        text = "#$idx ${frame.function.ifBlank { frame.address }}",
+                                                        fontFamily = MonoFontFamily,
+                                                        fontSize = 10.sp,
+                                                        color = MaterialTheme.colorScheme.onSurface
+                                                    )
+                                                    if (loc.isNotEmpty()) {
+                                                        Text(
+                                                            text = loc,
+                                                            fontFamily = MonoFontFamily,
+                                                            fontSize = 10.sp,
+                                                            color = if (frame.isNavigable) MaterialTheme.colorScheme.secondary
+                                                            else MaterialTheme.colorScheme.onSurfaceVariant
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
                                 }
                             }
                         }

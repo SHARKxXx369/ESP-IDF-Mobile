@@ -10,7 +10,14 @@ import java.io.IOException
 data class FlasherArgsJson(
     @Json(name = "flash_settings") val flashSettings: FlashSettingsJson? = null,
     @Json(name = "flash_files") val flashFiles: Map<String, String>? = null,
+    @Json(name = "app") val app: FlasherArgsComponentJson? = null,
     @Json(name = "extra_esptool_args") val extraEsptoolArgs: ExtraEsptoolArgsJson? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class FlasherArgsComponentJson(
+    @Json(name = "offset") val offset: String? = null,
+    @Json(name = "file") val file: String? = null
 )
 
 @JsonClass(generateAdapter = true)
@@ -39,8 +46,14 @@ data class FlasherArgsConfig(
     val flashSizeLabel: String?,
     val flashMode: String?,
     val flashFreq: String?,
-    val chip: String?
-)
+    val chip: String?,
+    val appEntry: FlasherArgsFileEntry? = null
+) {
+    fun isAppEntry(entry: FlasherArgsFileEntry): Boolean {
+        val app = appEntry ?: return false
+        return entry.offset == app.offset && entry.relativePath == app.relativePath
+    }
+}
 
 object FlasherArgsParser {
 
@@ -80,6 +93,24 @@ object FlasherArgsParser {
         }
         entries.sortBy { it.offset }
 
+        val appEntry = parsed.app?.let { app ->
+            val rawOffset = app.offset?.trim()?.takeIf { it.isNotEmpty() }
+            val rawFile = app.file?.trim()?.takeIf { it.isNotEmpty() }
+            if (rawOffset != null && rawFile != null) {
+                val offset = parseHexOffset(rawOffset)
+                    ?: return Result.failure(IllegalArgumentException("Invalid hex offset in app: '$rawOffset'"))
+                val normalizedPath = normalizeRelativePath(rawFile)
+                    .getOrElse { return Result.failure(it) }
+                FlasherArgsFileEntry(
+                    offsetHex = "0x${offset.toString(16)}",
+                    offset = offset,
+                    relativePath = normalizedPath
+                )
+            } else {
+                null
+            }
+        }
+
         val rawSize = parsed.flashSettings?.flashSize?.trim()?.takeIf { it.isNotEmpty() }
         val sizeBytes = parseFlashSizeBytes(rawSize)
         val sizeLabel = if (sizeBytes != null) formatFlashSizeLabel(sizeBytes) else null
@@ -95,7 +126,8 @@ object FlasherArgsParser {
                 flashSizeLabel = sizeLabel,
                 flashMode = flashMode,
                 flashFreq = flashFreq,
-                chip = chip
+                chip = chip,
+                appEntry = appEntry
             )
         )
     }
