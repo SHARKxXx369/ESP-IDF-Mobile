@@ -59,7 +59,10 @@ fun EngineSheet(onDismiss: () -> Unit) {
     val state = remember(changes) { Engine.state }
     val installed = remember(state) { Engine.installed(context) }
     val running = state != Engine.State.STOPPED && state != Engine.State.ERROR
-    val lastLines = remember(changes) { Engine.log().lines().takeLast(8).joinToString("\n") }
+    val lastLines = remember(changes) { Engine.log().lines()
+        // Avisos pensados para Termux: aquí la app se conecta sola.
+        .filterNot { line -> listOf("emparejar", "solo la primera vez", "Deja esta sesion").any { it in line } }
+        .filter { it.isNotBlank() }.takeLast(8).joinToString("\n") }
     var showLicenses by remember { mutableStateOf(false) }
     // La notificación es opcional: el motor arranca se conceda o no.
     val askNotifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
