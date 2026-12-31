@@ -82,22 +82,27 @@ object ProjectZipManager {
                             if (isExcludedDirectoryPath(name)) {
                                 skippedFiles.add(name)
                             } else if (name.contains("..") || name.startsWith("/") ||
-                                !isSupportedTextFile(name) || totalBytes >= maxTotalBytes
+                                !isSupportedTextFile(name)
                             ) {
                                 unsupportedFiles.add(name)
                             } else {
                                 val buffer = ByteArrayOutputStream()
                                 val chunk = ByteArray(4096)
+                                var fits = true
                                 var read: Int
                                 while (zis.read(chunk).also { read = it } != -1) {
-                                    totalBytes += read
-                                    if (totalBytes > maxTotalBytes) break
+                                    if (totalBytes + buffer.size() + read > maxTotalBytes) {
+                                        fits = false
+                                        break
+                                    }
                                     buffer.write(chunk, 0, read)
                                 }
-                                if (totalBytes > maxTotalBytes) {
-                                    unsupportedFiles.add(name)
-                                } else {
+                                // A file that does not fit is dropped alone: it does not use up the quota.
+                                if (fits) {
+                                    totalBytes += buffer.size()
                                     rawEntries[name] = buffer.toString(Charsets.UTF_8.name())
+                                } else {
+                                    unsupportedFiles.add(name)
                                 }
                             }
                         }
