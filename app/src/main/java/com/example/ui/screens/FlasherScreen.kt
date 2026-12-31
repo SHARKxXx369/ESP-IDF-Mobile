@@ -8,6 +8,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -56,6 +57,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
@@ -120,12 +122,18 @@ fun FlasherScreen(
     val activeDevice = devices.firstOrNull()
     val hasSelectedFiles = flasherState.segments.any { it.uri != null && it.parsedOffset != null }
 
-    Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+    BoxWithConstraints(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        val isWide = maxWidth >= 840.dp
+        val isNarrow = maxWidth < 380.dp
+        val segmentRows = remember(flasherState.segments, isWide) {
+            if (isWide) flasherState.segments.chunked(2) else flasherState.segments.map { listOf(it) }
+        }
+
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
-                .widthIn(max = 860.dp),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
+                .widthIn(max = if (isWide) 1160.dp else 720.dp),
+            contentPadding = PaddingValues(horizontal = if (isNarrow) 12.dp else 16.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             // Target Hardware Card
@@ -225,17 +233,23 @@ fun FlasherScreen(
                         OutlinedButton(
                             onClick = { buildFolderLauncher.launch(null) },
                             enabled = !flasherState.isBusy,
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                            modifier = Modifier.testTag("import_build_folder_button")
+                            contentPadding = PaddingValues(horizontal = if (isNarrow) 10.dp else 12.dp, vertical = 6.dp),
+                            modifier = Modifier
+                                .weight(1f, fill = false)
+                                .testTag("import_build_folder_button")
                         ) {
                             Icon(Icons.Rounded.FolderOpen, null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text(stringResource(R.string.action_import_build_folder), maxLines = 1)
+                            Text(
+                                text = stringResource(R.string.action_import_build_folder),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
                         OutlinedButton(
                             onClick = onAddCustomSegment,
                             enabled = !flasherState.isBusy,
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                            contentPadding = PaddingValues(horizontal = if (isNarrow) 10.dp else 12.dp, vertical = 6.dp)
                         ) {
                             Icon(Icons.Rounded.Add, null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(4.dp))
@@ -312,18 +326,49 @@ fun FlasherScreen(
                 }
             }
 
-            items(flasherState.segments, key = { it.id }) { segment ->
-                FlashSegmentCard(
-                    segment = segment,
-                    isRemovable = segment.id.startsWith("custom_"),
-                    onPick = {
-                        pendingSegmentId = segment.id
-                        binPickerLauncher.launch(arrayOf("application/octet-stream", "*/*"))
-                    },
-                    onOffsetChange = { onUpdateOffset(segment.id, it) },
-                    onClear = { onClearFile(segment.id) },
-                    onRemove = { onRemoveCustomSegment(segment.id) }
-                )
+            items(
+                items = segmentRows,
+                key = { row -> row.joinToString("_") { it.id } }
+            ) { row ->
+                if (isWide) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        row.forEach { segment ->
+                            FlashSegmentCard(
+                                segment = segment,
+                                isRemovable = segment.id.startsWith("custom_"),
+                                isNarrow = false,
+                                onPick = {
+                                    pendingSegmentId = segment.id
+                                    binPickerLauncher.launch(arrayOf("application/octet-stream", "*/*"))
+                                },
+                                onOffsetChange = { onUpdateOffset(segment.id, it) },
+                                onClear = { onClearFile(segment.id) },
+                                onRemove = { onRemoveCustomSegment(segment.id) },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                        if (row.size == 1) {
+                            Spacer(modifier = Modifier.weight(1f))
+                        }
+                    }
+                } else {
+                    val segment = row.first()
+                    FlashSegmentCard(
+                        segment = segment,
+                        isRemovable = segment.id.startsWith("custom_"),
+                        isNarrow = isNarrow,
+                        onPick = {
+                            pendingSegmentId = segment.id
+                            binPickerLauncher.launch(arrayOf("application/octet-stream", "*/*"))
+                        },
+                        onOffsetChange = { onUpdateOffset(segment.id, it) },
+                        onClear = { onClearFile(segment.id) },
+                        onRemove = { onRemoveCustomSegment(segment.id) }
+                    )
+                }
             }
 
             // Flash Parameters
@@ -375,7 +420,7 @@ fun FlasherScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Column {
+                            Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
                                 Text("Hard reset after flash", style = MaterialTheme.typography.bodyMedium)
                                 Text(
                                     "Pulses RTS/EN pin to boot new firmware",
@@ -482,16 +527,18 @@ fun FlasherScreen(
 private fun FlashSegmentCard(
     segment: FlashSegment,
     isRemovable: Boolean,
+    isNarrow: Boolean = false,
     onPick: () -> Unit,
     onOffsetChange: (String) -> Unit,
     onClear: () -> Unit,
-    onRemove: () -> Unit
+    onRemove: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val codeColors = LocalCodeColors.current
     Surface(
         shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.surfaceContainer,
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .border(1.dp, MaterialTheme.colorScheme.outlineVariant, MaterialTheme.shapes.medium)
     ) {
@@ -504,7 +551,10 @@ private fun FlashSegmentCard(
                 Text(
                     text = segment.label,
                     style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
                 )
                 if (isRemovable) {
                     IconButton(onClick = onRemove) {
@@ -525,10 +575,11 @@ private fun FlashSegmentCard(
                     singleLine = true,
                     isError = segment.parsedOffset == null,
                     textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = MonoFontFamily),
-                    modifier = Modifier.width(120.dp)
+                    modifier = Modifier.width(if (isNarrow) 104.dp else 120.dp)
                 )
                 FilledTonalButton(
                     onClick = onPick,
+                    contentPadding = PaddingValues(horizontal = if (isNarrow) 10.dp else 12.dp, vertical = 10.dp),
                     modifier = Modifier
                         .weight(1f)
                         .testTag("pick_bin_${segment.id}")
@@ -537,7 +588,8 @@ private fun FlashSegmentCard(
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
                         text = segment.fileName ?: "Select .bin",
-                        maxLines = 1
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
                 if (segment.uri != null) {

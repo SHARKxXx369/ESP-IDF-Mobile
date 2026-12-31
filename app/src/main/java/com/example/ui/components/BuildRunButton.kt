@@ -1,9 +1,11 @@
 package com.example.ui.components
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -44,48 +46,61 @@ fun BuildRunSplitButton(
     compact: Boolean = false
 ) {
     var expanded by remember { mutableStateOf(false) }
+    val shape = RoundedCornerShape(6.dp)
 
     Box(modifier = modifier) {
         Surface(
-            shape = RoundedCornerShape(12.dp),
-            color = MaterialTheme.colorScheme.primary
+            shape = shape,
+            color = if (isBusy) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.primary
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Button(
                     onClick = { onRun(BuildMode.BUILD_AND_RUN) },
                     enabled = !isBusy,
-                    shape = RoundedCornerShape(topStart = 12.dp, bottomStart = 12.dp, topEnd = 0.dp, bottomEnd = 0.dp),
+                    shape = RoundedCornerShape(topStart = 6.dp, bottomStart = 6.dp, topEnd = 0.dp, bottomEnd = 0.dp),
                     contentPadding = PaddingValues(
                         horizontal = if (compact) 10.dp else 14.dp,
-                        vertical = 10.dp
+                        vertical = 8.dp
                     ),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = MaterialTheme.colorScheme.primary,
-                        contentColor = MaterialTheme.colorScheme.onPrimary
+                        contentColor = MaterialTheme.colorScheme.onPrimary,
+                        disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant
                     ),
                     modifier = Modifier.testTag("build_and_run_button")
                 ) {
                     if (isBusy) {
                         CircularProgressIndicator(
-                            strokeWidth = 2.dp,
-                            color = MaterialTheme.colorScheme.onPrimary,
-                            modifier = Modifier.size(16.dp)
+                            strokeWidth = 1.75.dp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(14.dp)
                         )
                     } else {
                         Icon(
                             imageVector = Icons.Rounded.PlayArrow,
                             contentDescription = null,
-                            modifier = Modifier.size(18.dp)
+                            modifier = Modifier.size(16.dp)
                         )
                     }
-                    Spacer(modifier = Modifier.width(5.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
                     Text(
                         text = if (compact) "Run" else stringResource(R.string.action_build_and_run),
                         style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.SemiBold,
                         maxLines = 1
                     )
                 }
+
+                Box(
+                    modifier = Modifier
+                        .width(1.dp)
+                        .height(20.dp)
+                        .background(
+                            if (isBusy) MaterialTheme.colorScheme.outline
+                            else MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.28f)
+                        )
+                )
 
                 IconButton(
                     onClick = { expanded = true },
@@ -95,8 +110,8 @@ fun BuildRunSplitButton(
                     Icon(
                         imageVector = Icons.Rounded.ArrowDropDown,
                         contentDescription = stringResource(R.string.cd_build_options),
-                        tint = MaterialTheme.colorScheme.onPrimary,
-                        modifier = Modifier.size(22.dp)
+                        tint = if (isBusy) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onPrimary,
+                        modifier = Modifier.size(20.dp)
                     )
                 }
             }
@@ -108,7 +123,7 @@ fun BuildRunSplitButton(
         ) {
             DropdownMenuItem(
                 text = { Text(stringResource(R.string.action_build_and_run)) },
-                leadingIcon = { Icon(Icons.Rounded.PlayArrow, null) },
+                leadingIcon = { Icon(Icons.Rounded.PlayArrow, null, modifier = Modifier.size(18.dp)) },
                 onClick = {
                     expanded = false
                     onRun(BuildMode.BUILD_AND_RUN)
@@ -116,7 +131,7 @@ fun BuildRunSplitButton(
             )
             DropdownMenuItem(
                 text = { Text(stringResource(R.string.action_build_only)) },
-                leadingIcon = { Icon(Icons.Rounded.Build, null) },
+                leadingIcon = { Icon(Icons.Rounded.Build, null, modifier = Modifier.size(18.dp)) },
                 onClick = {
                     expanded = false
                     onRun(BuildMode.BUILD_ONLY)
@@ -124,7 +139,7 @@ fun BuildRunSplitButton(
             )
             DropdownMenuItem(
                 text = { Text(stringResource(R.string.action_clean_build)) },
-                leadingIcon = { Icon(Icons.Rounded.CleaningServices, null) },
+                leadingIcon = { Icon(Icons.Rounded.CleaningServices, null, modifier = Modifier.size(18.dp)) },
                 onClick = {
                     expanded = false
                     onRun(BuildMode.CLEAN_BUILD_AND_RUN)

@@ -23,6 +23,7 @@ import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.FlashOn
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Terminal
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -33,6 +34,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -44,6 +46,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -215,21 +218,30 @@ private fun IdfStudioAppShell(
             snackbarHost = { SnackbarHost(snackbarHostState) },
             bottomBar = {
                 if (!useRail) {
-                    NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest) {
-                        navItems.forEach { item ->
-                            val selected = currentRoute == item.destination.route
-                            NavigationBarItem(
-                                selected = selected,
-                                onClick = { navigateTo(item.destination) },
-                                modifier = Modifier.testTag("nav_${item.destination.route}"),
-                                icon = {
-                                    Icon(
-                                        imageVector = if (selected) item.selectedIcon else item.unselectedIcon,
-                                        contentDescription = stringResource(item.labelRes)
-                                    )
-                                },
-                                label = { Text(stringResource(item.labelRes), maxLines = 1) }
-                            )
+                    Column {
+                        HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.outlineVariant)
+                        NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest) {
+                            navItems.forEach { item ->
+                                val selected = currentRoute == item.destination.route
+                                NavigationBarItem(
+                                    selected = selected,
+                                    onClick = { navigateTo(item.destination) },
+                                    modifier = Modifier.testTag("nav_${item.destination.route}"),
+                                    icon = {
+                                        Icon(
+                                            imageVector = if (selected) item.selectedIcon else item.unselectedIcon,
+                                            contentDescription = stringResource(item.labelRes)
+                                        )
+                                    },
+                                    label = {
+                                        Text(
+                                            text = stringResource(item.labelRes),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                )
+                            }
                         }
                     }
                 }
@@ -241,7 +253,10 @@ private fun IdfStudioAppShell(
                     .padding(innerPadding)
             ) {
                 if (useRail) {
-                    NavigationRail(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest) {
+                    NavigationRail(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+                        windowInsets = WindowInsets(0, 0, 0, 0)
+                    ) {
                         navItems.forEach { item ->
                             val selected = currentRoute == item.destination.route
                             NavigationRailItem(
@@ -254,10 +269,17 @@ private fun IdfStudioAppShell(
                                         contentDescription = stringResource(item.labelRes)
                                     )
                                 },
-                                label = { Text(stringResource(item.labelRes), maxLines = 1) }
+                                label = {
+                                    Text(
+                                        text = stringResource(item.labelRes),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
                             )
                         }
                     }
+                    VerticalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.outlineVariant)
                 }
 
                 Column(modifier = Modifier.weight(1f)) {

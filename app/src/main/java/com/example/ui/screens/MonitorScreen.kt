@@ -7,10 +7,13 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -157,15 +160,18 @@ fun MonitorScreen(
         if (uri != null) onExportLogs(uri)
     }
 
-    Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+    BoxWithConstraints(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        val isWide = maxWidth >= 840.dp
+        val maxContentWidth = if (isWide) 1280.dp else 900.dp
+
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .widthIn(max = 900.dp)
-                .padding(horizontal = 14.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+                .widthIn(max = maxContentWidth)
+                .padding(horizontal = if (isWide) 16.dp else 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            // Connection Header Card
+            // Connection Header Card (single-row on wide tablets, stacked on phones)
             Surface(
                 shape = MaterialTheme.shapes.large,
                 color = MaterialTheme.colorScheme.surfaceContainer,
@@ -173,16 +179,12 @@ fun MonitorScreen(
                     .fillMaxWidth()
                     .border(1.dp, MaterialTheme.colorScheme.outlineVariant, MaterialTheme.shapes.large)
             ) {
-                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
+                Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    val deviceInfoBlock: @Composable (Modifier) -> Unit = { m ->
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier.weight(1f)
+                            modifier = m
                         ) {
                             StatusLed(active = connectedDevice != null)
                             Column {
@@ -205,23 +207,29 @@ fun MonitorScreen(
                                     },
                                     fontFamily = MonoFontFamily,
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
                         }
+                    }
 
+                    val baudAndRefreshBlock: @Composable () -> Unit = {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             if (!isNativeUsbDevice) {
                                 Box {
                                     OutlinedButton(
                                         onClick = { showBaudMenu = true },
+                                        shape = RoundedCornerShape(6.dp),
                                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
                                         modifier = Modifier.testTag("baud_rate_button")
                                     ) {
                                         Text(
                                             text = "$baudRate",
                                             fontFamily = MonoFontFamily,
-                                            style = MaterialTheme.typography.labelMedium
+                                            style = MaterialTheme.typography.labelMedium,
+                                            maxLines = 1
                                         )
                                     }
                                     DropdownMenu(
@@ -249,63 +257,101 @@ fun MonitorScreen(
                         }
                     }
 
-                    // Control buttons row
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        if (connectedDevice == null) {
-                            Button(
-                                onClick = { devices.firstOrNull()?.let { onConnect(it, baudRate) } },
-                                enabled = devices.isNotEmpty() && !isUsbExclusiveBusy,
-                                modifier = Modifier
-                                    .weight(1.2f)
-                                    .testTag("monitor_connect_button")
-                            ) {
-                                Icon(Icons.Rounded.Link, null, modifier = Modifier.size(18.dp))
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(if (isUsbExclusiveBusy) "Busy flashing" else "Connect")
-                            }
-                        } else {
-                            Button(
-                                onClick = onDisconnect,
-                                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
-                                modifier = Modifier
-                                    .weight(1.2f)
-                                    .testTag("monitor_disconnect_button")
-                            ) {
-                                Icon(Icons.Rounded.LinkOff, null, modifier = Modifier.size(18.dp))
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text("Disconnect")
-                            }
-                        }
-                        FilledTonalButton(
-                            onClick = onPulseReset,
-                            enabled = connectedDevice != null,
-                            modifier = Modifier.weight(0.9f),
-                            contentPadding = PaddingValues(horizontal = 8.dp)
+                    val connectControlsBlock: @Composable (Modifier) -> Unit = { m ->
+                        Row(
+                            modifier = m,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Icon(Icons.Rounded.RestartAlt, null, modifier = Modifier.size(17.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("EN", maxLines = 1)
+                            if (connectedDevice == null) {
+                                Button(
+                                    onClick = { devices.firstOrNull()?.let { onConnect(it, baudRate) } },
+                                    enabled = devices.isNotEmpty() && !isUsbExclusiveBusy,
+                                    shape = RoundedCornerShape(6.dp),
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                                    modifier = (if (isWide) Modifier else Modifier.weight(1.2f))
+                                        .testTag("monitor_connect_button")
+                                ) {
+                                    Icon(Icons.Rounded.Link, null, modifier = Modifier.size(16.dp))
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = if (isUsbExclusiveBusy) "Flashing" else "Connect",
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            } else {
+                                Button(
+                                    onClick = onDisconnect,
+                                    shape = RoundedCornerShape(6.dp),
+                                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                                    modifier = (if (isWide) Modifier else Modifier.weight(1.2f))
+                                        .testTag("monitor_disconnect_button")
+                                ) {
+                                    Icon(Icons.Rounded.LinkOff, null, modifier = Modifier.size(16.dp))
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = "Disconnect",
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                            FilledTonalButton(
+                                onClick = onPulseReset,
+                                enabled = connectedDevice != null,
+                                shape = RoundedCornerShape(6.dp),
+                                modifier = if (isWide) Modifier else Modifier.weight(0.85f),
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
+                            ) {
+                                Icon(Icons.Rounded.RestartAlt, null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text("EN", maxLines = 1)
+                            }
+                            FilledTonalButton(
+                                onClick = onEnterBootloader,
+                                enabled = connectedDevice != null,
+                                shape = RoundedCornerShape(6.dp),
+                                modifier = if (isWide) Modifier else Modifier.weight(0.95f),
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
+                            ) {
+                                Icon(Icons.Rounded.SystemUpdateAlt, null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text("BOOT", maxLines = 1)
+                            }
                         }
-                        FilledTonalButton(
-                            onClick = onEnterBootloader,
-                            enabled = connectedDevice != null,
-                            modifier = Modifier.weight(0.9f),
-                            contentPadding = PaddingValues(horizontal = 8.dp)
+                    }
+
+                    if (isWide) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Icon(Icons.Rounded.SystemUpdateAlt, null, modifier = Modifier.size(17.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("BOOT", maxLines = 1)
+                            deviceInfoBlock(Modifier.weight(1f))
+                            baudAndRefreshBlock()
+                            connectControlsBlock(Modifier)
                         }
+                    } else {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            deviceInfoBlock(Modifier.weight(1f))
+                            baudAndRefreshBlock()
+                        }
+                        connectControlsBlock(Modifier.fillMaxWidth())
                     }
 
                     if (!statusMessage.isNullOrBlank()) {
                         Text(
                             text = statusMessage,
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.secondary
+                            color = MaterialTheme.colorScheme.secondary,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
@@ -461,10 +507,10 @@ fun MonitorScreen(
                                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                                     ) {
                                         Text(
-                                            text = line.timeLabel.substring(0, 8),
+                                            text = line.timeLabel.take(8),
                                             fontFamily = MonoFontFamily,
                                             fontSize = 10.sp,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
                                         )
                                         Text(
                                             text = line.level.code,
@@ -483,54 +529,63 @@ fun MonitorScreen(
                                     }
                                     val frames = decodedBacktraces[line.id]
                                     if (!frames.isNullOrEmpty()) {
-                                        Column(
+                                        Row(
                                             modifier = Modifier
                                                 .fillMaxWidth()
-                                                .padding(start = 52.dp, top = 4.dp, bottom = 4.dp)
+                                                .height(IntrinsicSize.Min)
+                                                .padding(start = if (isWide) 52.dp else 16.dp, top = 4.dp, bottom = 4.dp)
                                                 .background(
                                                     MaterialTheme.colorScheme.surfaceContainer,
-                                                    RoundedCornerShape(6.dp)
+                                                    RoundedCornerShape(4.dp)
                                                 )
-                                                .border(
-                                                    1.dp,
-                                                    MaterialTheme.colorScheme.outlineVariant,
-                                                    RoundedCornerShape(6.dp)
-                                                )
-                                                .padding(horizontal = 8.dp, vertical = 6.dp),
-                                            verticalArrangement = Arrangement.spacedBy(3.dp)
                                         ) {
-                                            frames.forEachIndexed { idx, frame ->
-                                                val loc = buildString {
-                                                    if (!frame.file.isNullOrBlank()) {
-                                                        append(frame.file)
-                                                        if (frame.line != null) append(":${frame.line}")
+                                            Box(
+                                                modifier = Modifier
+                                                    .width(2.dp)
+                                                    .fillMaxHeight()
+                                                    .background(MaterialTheme.colorScheme.primary)
+                                            )
+                                            Column(
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .padding(horizontal = 8.dp, vertical = 5.dp),
+                                                verticalArrangement = Arrangement.spacedBy(3.dp)
+                                            ) {
+                                                frames.forEachIndexed { idx, frame ->
+                                                    val loc = buildString {
+                                                        if (!frame.file.isNullOrBlank()) {
+                                                            append(frame.file)
+                                                            if (frame.line != null) append(":${frame.line}")
+                                                        }
                                                     }
-                                                }
-                                                Row(
-                                                    modifier = Modifier
-                                                        .fillMaxWidth()
-                                                        .then(
-                                                            if (frame.isNavigable) {
-                                                                Modifier.clickable { onOpenDecodedFrame(frame) }
-                                                            } else Modifier
-                                                        )
-                                                        .padding(vertical = 2.dp),
-                                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                                ) {
-                                                    Text(
-                                                        text = "#$idx ${frame.function.ifBlank { frame.address }}",
-                                                        fontFamily = MonoFontFamily,
-                                                        fontSize = 10.sp,
-                                                        color = MaterialTheme.colorScheme.onSurface
-                                                    )
-                                                    if (loc.isNotEmpty()) {
+                                                    Row(
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .then(
+                                                                if (frame.isNavigable) {
+                                                                    Modifier.clickable { onOpenDecodedFrame(frame) }
+                                                                } else Modifier
+                                                            )
+                                                            .padding(vertical = 2.dp),
+                                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                                    ) {
                                                         Text(
-                                                            text = loc,
+                                                            text = "#$idx ${frame.function.ifBlank { frame.address }}",
                                                             fontFamily = MonoFontFamily,
                                                             fontSize = 10.sp,
-                                                            color = if (frame.isNavigable) MaterialTheme.colorScheme.secondary
-                                                            else MaterialTheme.colorScheme.onSurfaceVariant
+                                                            color = MaterialTheme.colorScheme.onSurface
                                                         )
+                                                        if (loc.isNotEmpty()) {
+                                                            Text(
+                                                                text = loc,
+                                                                fontFamily = MonoFontFamily,
+                                                                fontSize = 10.sp,
+                                                                color = if (frame.isNavigable) MaterialTheme.colorScheme.secondary
+                                                                else MaterialTheme.colorScheme.onSurfaceVariant,
+                                                                maxLines = 1,
+                                                                overflow = TextOverflow.Ellipsis
+                                                            )
+                                                        }
                                                     }
                                                 }
                                             }

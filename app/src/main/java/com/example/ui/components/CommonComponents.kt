@@ -10,9 +10,11 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -105,30 +107,34 @@ fun NoUsbDeviceEmptyState(
         painterResource(R.drawable.img_usb_empty_state_1798701163840)
     } else null
 
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        shape = MaterialTheme.shapes.large,
-        tonalElevation = 1.dp
-    ) {
-        Column(
+    Box(modifier = modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+        Surface(
             modifier = Modifier
                 .fillMaxWidth()
-                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, MaterialTheme.shapes.large)
-                .padding(20.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
+                .widthIn(max = 460.dp),
+            color = MaterialTheme.colorScheme.surfaceContainer,
+            shape = MaterialTheme.shapes.large,
+            tonalElevation = 1.dp
         ) {
-            AsyncImage(
-                model = R.drawable.img_usb_empty_state_1798701163840,
-                contentDescription = stringResource(R.string.cd_usb_empty),
-                placeholder = previewPainter,
-                error = previewPainter,
-                contentScale = ContentScale.Crop,
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .aspectRatio(4f / 3f)
-                    .clip(MaterialTheme.shapes.medium)
-            )
+                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, MaterialTheme.shapes.large)
+                    .padding(20.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                AsyncImage(
+                    model = R.drawable.img_usb_empty_state_1798701163840,
+                    contentDescription = stringResource(R.string.cd_usb_empty),
+                    placeholder = previewPainter,
+                    error = previewPainter,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 200.dp)
+                        .aspectRatio(16f / 10f)
+                        .clip(MaterialTheme.shapes.medium)
+                )
             Spacer(modifier = Modifier.height(16.dp))
             Text(
                 text = stringResource(R.string.usb_no_device_title),
@@ -157,6 +163,7 @@ fun NoUsbDeviceEmptyState(
                 Text("Scan USB-OTG Bus")
             }
         }
+    }
     }
 }
 
@@ -260,34 +267,48 @@ fun SyntaxCodeViewer(
             val problemIsError = problemLines[lineNumber]
             val isJumpTarget = highlightLine == lineNumber
             val rowBg = when {
-                problemIsError == true -> MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.45f)
-                problemIsError == false -> codeColors.warn.copy(alpha = 0.16f)
-                isJumpTarget -> MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f)
+                problemIsError == true -> MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.42f)
+                problemIsError == false -> codeColors.warn.copy(alpha = 0.14f)
+                isJumpTarget -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
                 else -> Color.Transparent
             }
             val numColor = when {
                 problemIsError == true -> MaterialTheme.colorScheme.error
                 problemIsError == false -> codeColors.warn
-                isJumpTarget -> MaterialTheme.colorScheme.secondary
-                else -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+                isJumpTarget -> MaterialTheme.colorScheme.primary
+                else -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
             }
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(rowBg)
-                    .padding(vertical = 1.dp)
+                    .background(rowBg),
+                verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = lineNumber.toString().padStart(3, ' '),
+                    text = lineNumber.toString(),
                     fontFamily = MonoFontFamily,
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MaterialTheme.typography.bodySmall.copy(
+                        lineHeight = androidx.compose.ui.unit.TextUnit(18f, androidx.compose.ui.unit.TextUnitType.Sp)
+                    ),
+                    textAlign = TextAlign.End,
                     color = numColor,
-                    modifier = Modifier.width(34.dp)
+                    modifier = Modifier
+                        .width(38.dp)
+                        .padding(end = 8.dp)
                 )
+                Box(
+                    modifier = Modifier
+                        .width(1.dp)
+                        .height(18.dp)
+                        .background(MaterialTheme.colorScheme.outlineVariant)
+                )
+                Spacer(modifier = Modifier.width(10.dp))
                 Text(
                     text = highlightCodeLine(line, filePath, codeColors),
                     fontFamily = MonoFontFamily,
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MaterialTheme.typography.bodySmall.copy(
+                        lineHeight = androidx.compose.ui.unit.TextUnit(18f, androidx.compose.ui.unit.TextUnitType.Sp)
+                    ),
                     color = MaterialTheme.colorScheme.onSurface
                 )
             }

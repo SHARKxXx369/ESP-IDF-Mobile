@@ -38,42 +38,42 @@ val LocalCodeColors = staticCompositionLocalOf {
 }
 
 private val DarkColorScheme = darkColorScheme(
-    primary = SignalRed,
-    onPrimary = Color.White,
-    primaryContainer = SignalRedContainerDark,
-    onPrimaryContainer = SignalRedSoft,
+    primary = WorkbenchBlueSoft,
+    onPrimary = Color(0xFF06192B),
+    primaryContainer = WorkbenchBlueContainerDark,
+    onPrimaryContainer = Color(0xFFCCE4FF),
     secondary = UartCyan,
-    onSecondary = Color(0xFF062030),
+    onSecondary = Color(0xFF052030),
     secondaryContainer = UartCyanContainerDark,
     onSecondaryContainer = UartCyan,
     tertiary = PhosphorGreen,
-    onTertiary = Color(0xFF052410),
+    onTertiary = Color(0xFF06230F),
     tertiaryContainer = PhosphorGreenContainerDark,
     onTertiaryContainer = PhosphorGreen,
-    background = ObsidianBg,
-    onBackground = InkDark,
-    surface = CarbonSurface,
-    onSurface = InkDark,
-    surfaceVariant = SteelSurfaceHigh,
-    onSurfaceVariant = InkMutedDark,
-    surfaceContainerLowest = NavBarDark,
-    surfaceContainerLow = ObsidianBg,
-    surfaceContainer = CarbonSurface,
-    surfaceContainerHigh = SteelSurfaceHigh,
-    surfaceContainerHighest = SteelSurfaceHighest,
-    outline = OutlineDark,
-    outlineVariant = OutlineVariantDark,
-    error = Color(0xFFFF5A52),
+    background = VscEditorBg,
+    onBackground = VscInkStrong,
+    surface = VscPanelBg,
+    onSurface = VscInk,
+    surfaceVariant = VscSurfaceHigh,
+    onSurfaceVariant = VscInkMuted,
+    surfaceContainerLowest = VscChromeBg,
+    surfaceContainerLow = VscEditorBg,
+    surfaceContainer = VscPanelBg,
+    surfaceContainerHigh = VscSurfaceHigh,
+    surfaceContainerHighest = VscSurfaceHighest,
+    outline = VscOutline,
+    outlineVariant = VscOutlineVariant,
+    error = SignalRed,
     onError = Color(0xFF2B0000),
-    errorContainer = Color(0xFF4F1412),
+    errorContainer = Color(0xFF4B1818),
     onErrorContainer = Color(0xFFFFB4AB)
 )
 
 private val LightColorScheme = lightColorScheme(
-    primary = SignalRedDark,
+    primary = WorkbenchBlueDark,
     onPrimary = Color.White,
-    primaryContainer = SignalRedContainerLight,
-    onPrimaryContainer = SignalRedDark,
+    primaryContainer = WorkbenchBlueContainerLight,
+    onPrimaryContainer = WorkbenchBlueDark,
     secondary = UartCyanDark,
     onSecondary = Color.White,
     secondaryContainer = UartCyanContainerLight,
@@ -95,18 +95,19 @@ private val LightColorScheme = lightColorScheme(
     surfaceContainerHighest = PaperSurfaceHighest,
     outline = OutlineLight,
     outlineVariant = OutlineVariantLight,
-    error = Color(0xFFBA1A1A),
+    error = SignalRedDark,
     onError = Color.White,
     errorContainer = Color(0xFFFFDAD6),
     onErrorContainer = Color(0xFF410002)
 )
 
+// Crisp minimalist IDE geometry (VS Code / Eclipse proportions)
 private val WorkbenchShapes = Shapes(
-    extraSmall = RoundedCornerShape(4.dp),
-    small = RoundedCornerShape(8.dp),
-    medium = RoundedCornerShape(12.dp),
-    large = RoundedCornerShape(16.dp),
-    extraLarge = RoundedCornerShape(22.dp)
+    extraSmall = RoundedCornerShape(2.dp),
+    small = RoundedCornerShape(4.dp),
+    medium = RoundedCornerShape(6.dp),
+    large = RoundedCornerShape(8.dp),
+    extraLarge = RoundedCornerShape(12.dp)
 )
 
 @Composable

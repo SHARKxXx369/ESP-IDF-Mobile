@@ -2,6 +2,7 @@ package com.example.ui.screens
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -92,21 +93,21 @@ fun EditorScreen(
         ?: files.firstOrNull { it.relativePath == "sdkconfig" }?.content.orEmpty()
     val partitionsContent = files.firstOrNull { it.relativePath == "partitions.csv" }?.content.orEmpty()
 
-    Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .widthIn(max = 900.dp)
-        ) {
+    BoxWithConstraints(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        val isCompactPhone = maxWidth < 460.dp
+        val isVeryNarrow = maxWidth < 360.dp
+        val isWide = maxWidth >= 840.dp
+
+        Column(modifier = Modifier.fillMaxSize()) {
             // Project Context Bar
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                    .padding(horizontal = if (isCompactPhone) 12.dp else 16.dp, vertical = 10.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column(modifier = Modifier.weight(1f)) {
+                Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
                     Text(
                         text = activeProject.name,
                         fontFamily = MonoFontFamily,
@@ -122,11 +123,15 @@ fun EditorScreen(
                             append("${activeProject.flashSizeMb} MB Flash")
                         },
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
-                ChipTargetBadge(label = target.displayName)
-                Spacer(modifier = Modifier.width(8.dp))
+                if (!isVeryNarrow) {
+                    ChipTargetBadge(label = target.displayName)
+                    Spacer(modifier = Modifier.width(8.dp))
+                }
                 BuildRunSplitButton(
                     isBusy = isBuildBusy,
                     onRun = onBuildRun,
@@ -134,19 +139,26 @@ fun EditorScreen(
                 )
             }
 
+            val tabLabels = if (isCompactPhone) {
+                listOf("Code", "sdkconfig", "Partitions")
+            } else {
+                listOf("Code", "sdkconfig.defaults", "Partitions")
+            }
             PrimaryTabRow(
                 selectedTabIndex = tabIndex,
                 containerColor = MaterialTheme.colorScheme.surfaceContainerLow
             ) {
-                listOf("Code", "sdkconfig.defaults", "Partitions").forEachIndexed { idx, label ->
+                tabLabels.forEachIndexed { idx, label ->
                     Tab(
                         selected = tabIndex == idx,
                         onClick = { tabIndex = idx },
-                        modifier = Modifier.testTag("editor_tab_${label.lowercase()}"),
+                        modifier = Modifier.testTag("editor_tab_${listOf("code", "sdkconfig.defaults", "partitions")[idx]}"),
                         text = {
                             Text(
                                 text = label,
-                                style = MaterialTheme.typography.labelLarge
+                                style = MaterialTheme.typography.labelLarge,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     )
@@ -167,20 +179,40 @@ fun EditorScreen(
                     onSaveFile = onSaveFile,
                     onAddFile = onAddFile,
                     onDeleteFile = onDeleteFile,
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
                 )
-                1 -> SdkConfigPane(
-                    sdkConfigContent = sdkConfigContent,
-                    onUpdateEntry = onUpdateSdkConfig,
-                    modifier = Modifier.weight(1f)
-                )
-                else -> PartitionTablePane(
-                    partitionsCsv = partitionsContent,
-                    flashSizeMb = activeProject.flashSizeMb,
-                    onChangeFlashSize = onChangeFlashSize,
-                    onSavePartitions = onSavePartitions,
-                    modifier = Modifier.weight(1f)
-                )
+                1 -> Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
+                    contentAlignment = Alignment.TopCenter
+                ) {
+                    SdkConfigPane(
+                        sdkConfigContent = sdkConfigContent,
+                        onUpdateEntry = onUpdateSdkConfig,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .widthIn(max = if (isWide) 1040.dp else 900.dp)
+                    )
+                }
+                else -> Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
+                    contentAlignment = Alignment.TopCenter
+                ) {
+                    PartitionTablePane(
+                        partitionsCsv = partitionsContent,
+                        flashSizeMb = activeProject.flashSizeMb,
+                        onChangeFlashSize = onChangeFlashSize,
+                        onSavePartitions = onSavePartitions,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .widthIn(max = if (isWide) 1040.dp else 900.dp)
+                    )
+                }
             }
         }
     }

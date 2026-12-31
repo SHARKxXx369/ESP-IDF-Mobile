@@ -2,10 +2,15 @@ package com.example.ui.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -28,7 +33,6 @@ import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -103,28 +107,52 @@ fun CodeEditorPane(
     }
 
     Column(modifier = modifier.fillMaxSize()) {
-        // Horizontal file strip
+        // Minimalist VS Code / Eclipse file tab strip
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .horizontalScroll(rememberScrollState())
-                .padding(horizontal = 12.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                .background(MaterialTheme.colorScheme.surfaceContainerLowest)
+                .horizontalScroll(rememberScrollState()),
             verticalAlignment = Alignment.CenterVertically
         ) {
             files.forEach { file ->
                 val selected = file.id == editorState.selectedFileId
-                val shortLabel = if (selected && editorState.isDirty) "${file.relativePath} *" else file.relativePath
-                FilterChip(
-                    selected = selected,
-                    onClick = { onOpenFile(file) },
-                    label = {
-                        Text(
-                            text = shortLabel,
-                            fontFamily = MonoFontFamily,
-                            style = MaterialTheme.typography.labelSmall
-                        )
-                    }
+                val shortName = file.relativePath.substringAfterLast('/')
+                val labelText = if (selected && editorState.isDirty) "$shortName ●" else shortName
+                Column(
+                    modifier = Modifier
+                        .width(IntrinsicSize.Max)
+                        .clickable { onOpenFile(file) }
+                        .background(
+                            if (selected) MaterialTheme.colorScheme.background
+                            else MaterialTheme.colorScheme.surfaceContainerLowest
+                        ),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text(
+                        text = labelText,
+                        fontFamily = MonoFontFamily,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (selected) MaterialTheme.colorScheme.onBackground
+                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp)
+                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(2.dp)
+                            .background(
+                                if (selected) MaterialTheme.colorScheme.primary
+                                else androidx.compose.ui.graphics.Color.Transparent
+                            )
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .width(1.dp)
+                        .height(22.dp)
+                        .background(MaterialTheme.colorScheme.outlineVariant)
                 )
             }
             IconButton(
@@ -134,10 +162,12 @@ fun CodeEditorPane(
                 Icon(
                     imageVector = Icons.Rounded.Add,
                     contentDescription = stringResource(R.string.cd_add_file),
-                    tint = MaterialTheme.colorScheme.secondary
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp)
                 )
             }
         }
+        HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.outlineVariant)
 
         // Toolbar: Undo / Redo / Mode / Delete / Save
         Surface(
@@ -182,7 +212,9 @@ fun CodeEditorPane(
                     Text(
                         text = if (editorState.isPreviewMode) "Highlighted" else "Editing",
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        modifier = Modifier.padding(end = 4.dp)
                     )
                 }
 
@@ -218,57 +250,72 @@ fun CodeEditorPane(
         }
 
         // Main Code Surface
-        Box(
+        BoxWithConstraints(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
                 .background(MaterialTheme.colorScheme.surfaceContainerLowest)
-                .verticalScroll(vScrollState)
-                .horizontalScroll(rememberScrollState())
-                .padding(12.dp)
         ) {
-            if (editorState.isPreviewMode) {
-                SyntaxCodeViewer(
-                    content = editorState.draftContent,
-                    filePath = editorState.selectedFilePath,
-                    problemLines = activeProblemLines,
-                    highlightLine = editorState.highlightLine
-                )
-            } else {
-                val linesCount = editorState.draftContent.count { it == '\n' } + 1
-                Row(modifier = Modifier.fillMaxWidth()) {
-                    Column(modifier = Modifier.width(34.dp)) {
-                        for (i in 1..linesCount) {
-                            val isErr = activeProblemLines[i]
-                            val numColor = when {
-                                isErr == true -> MaterialTheme.colorScheme.error
-                                isErr == false -> com.example.ui.theme.LocalCodeColors.current.warn
-                                editorState.highlightLine == i -> MaterialTheme.colorScheme.secondary
-                                else -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
+            val editorMinWidth = (maxWidth - 76.dp).coerceAtLeast(680.dp)
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(vScrollState)
+                    .horizontalScroll(rememberScrollState())
+                    .padding(12.dp)
+            ) {
+                if (editorState.isPreviewMode) {
+                    SyntaxCodeViewer(
+                        content = editorState.draftContent,
+                        filePath = editorState.selectedFilePath,
+                        problemLines = activeProblemLines,
+                        highlightLine = editorState.highlightLine
+                    )
+                } else {
+                    val linesCount = editorState.draftContent.count { it == '\n' } + 1
+                    Row {
+                        Column(modifier = Modifier.width(38.dp).padding(end = 8.dp)) {
+                            for (i in 1..linesCount) {
+                                val isErr = activeProblemLines[i]
+                                val numColor = when {
+                                    isErr == true -> MaterialTheme.colorScheme.error
+                                    isErr == false -> com.example.ui.theme.LocalCodeColors.current.warn
+                                    editorState.highlightLine == i -> MaterialTheme.colorScheme.primary
+                                    else -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
+                                }
+                                Text(
+                                    text = i.toString(),
+                                    fontFamily = MonoFontFamily,
+                                    fontSize = 12.sp,
+                                    lineHeight = 18.sp,
+                                    textAlign = TextAlign.End,
+                                    modifier = Modifier.fillMaxWidth(),
+                                    color = numColor
+                                )
                             }
-                            Text(
-                                text = i.toString().padStart(3, ' '),
+                        }
+                        Box(
+                            modifier = Modifier
+                                .width(1.dp)
+                                .height((linesCount * 18).dp)
+                                .background(MaterialTheme.colorScheme.outlineVariant)
+                        )
+                        Spacer(modifier = Modifier.width(10.dp))
+                        BasicTextField(
+                            value = editorState.draftContent,
+                            onValueChange = onDraftChange,
+                            textStyle = TextStyle(
                                 fontFamily = MonoFontFamily,
                                 fontSize = 12.sp,
                                 lineHeight = 18.sp,
-                                color = numColor
-                            )
-                        }
+                                color = MaterialTheme.colorScheme.onSurface
+                            ),
+                            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                            modifier = Modifier
+                                .width(editorMinWidth)
+                                .testTag("code_editor_textfield")
+                        )
                     }
-                    BasicTextField(
-                        value = editorState.draftContent,
-                        onValueChange = onDraftChange,
-                        textStyle = TextStyle(
-                            fontFamily = MonoFontFamily,
-                            fontSize = 12.sp,
-                            lineHeight = 18.sp,
-                            color = MaterialTheme.colorScheme.onSurface
-                        ),
-                        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                        modifier = Modifier
-                            .width(720.dp)
-                            .testTag("code_editor_textfield")
-                    )
                 }
             }
         }

@@ -8,6 +8,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -86,11 +87,19 @@ fun ToolsScreen(
         )
     }
 
-    Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+    BoxWithConstraints(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        val isTablet = maxWidth >= 720.dp
+        val pinRows = remember(pins, isTablet) {
+            if (isTablet) pins.chunked(2) else pins.map { listOf(it) }
+        }
+        val bridgeRows = remember(isTablet) {
+            if (isTablet) UsbBridgeDatabase.knownBridges.chunked(2) else UsbBridgeDatabase.knownBridges.map { listOf(it) }
+        }
+
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
-                .widthIn(max = 860.dp),
+                .widthIn(max = if (isTablet) 1140.dp else 720.dp),
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
@@ -111,6 +120,7 @@ fun ToolsScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Row(
+                            modifier = Modifier.weight(1f).padding(end = 12.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
@@ -122,7 +132,7 @@ fun ToolsScreen(
                             Column {
                                 Text("Workbench Dark Theme", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                                 Text(
-                                    if (darkTheme) "Obsidian Slate active" else "Schematic Paper active",
+                                    if (darkTheme) "VS Code Dark+ active" else "Eclipse Light+ active",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -205,7 +215,7 @@ fun ToolsScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Icon(Icons.Rounded.Terminal, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+                            Icon(Icons.Rounded.Terminal, null, tint = MaterialTheme.colorScheme.secondary, modifier = Modifier.size(18.dp))
                             Text("idf.py Command Snippets", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                         }
                         cliCommands.forEach { (title, cmd) ->
@@ -247,52 +257,62 @@ fun ToolsScreen(
                 )
             }
 
-            items(pins, key = { "${selectedTarget.id}_${it.gpio}" }) { pin ->
-                val accent = when (pin.caution) {
-                    PinCaution.SAFE -> codeColors.ok
-                    PinCaution.STRAPPING -> codeColors.warn
-                    PinCaution.USB -> MaterialTheme.colorScheme.secondary
-                    PinCaution.FLASH_RESERVED -> MaterialTheme.colorScheme.error
-                    PinCaution.INPUT_ONLY -> MaterialTheme.colorScheme.onSurfaceVariant
-                }
-                Surface(
-                    shape = MaterialTheme.shapes.medium,
-                    color = MaterialTheme.colorScheme.surfaceContainer,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .border(1.dp, MaterialTheme.colorScheme.outlineVariant, MaterialTheme.shapes.medium)
+            items(pinRows, key = { row -> "${selectedTarget.id}_${row.joinToString("_") { it.gpio.toString() }}" }) { row ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .width(56.dp)
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(accent.copy(alpha = 0.14f))
-                                .border(1.dp, accent.copy(alpha = 0.4f), RoundedCornerShape(6.dp))
-                                .padding(vertical = 8.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = "IO${pin.gpio}",
-                                fontFamily = MonoFontFamily,
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = accent
-                            )
+                    row.forEach { pin ->
+                        val accent = when (pin.caution) {
+                            PinCaution.SAFE -> codeColors.ok
+                            PinCaution.STRAPPING -> codeColors.warn
+                            PinCaution.USB -> MaterialTheme.colorScheme.secondary
+                            PinCaution.FLASH_RESERVED -> MaterialTheme.colorScheme.error
+                            PinCaution.INPUT_ONLY -> MaterialTheme.colorScheme.onSurfaceVariant
                         }
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(pin.primaryRole, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                            Text(pin.peripherals, fontFamily = MonoFontFamily, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            if (pin.note.isNotEmpty()) {
-                                Text(pin.note, style = MaterialTheme.typography.bodySmall, color = accent)
+                        Surface(
+                            shape = MaterialTheme.shapes.medium,
+                            color = MaterialTheme.colorScheme.surfaceContainer,
+                            modifier = Modifier
+                                .weight(1f)
+                                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, MaterialTheme.shapes.medium)
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .width(56.dp)
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .background(accent.copy(alpha = 0.14f))
+                                        .border(1.dp, accent.copy(alpha = 0.4f), RoundedCornerShape(6.dp))
+                                        .padding(vertical = 8.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = "IO${pin.gpio}",
+                                        fontFamily = MonoFontFamily,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = accent
+                                    )
+                                }
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(pin.primaryRole, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                                    Text(pin.peripherals, fontFamily = MonoFontFamily, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    if (pin.note.isNotEmpty()) {
+                                        Text(pin.note, style = MaterialTheme.typography.bodySmall, color = accent)
+                                    }
+                                }
                             }
                         }
+                    }
+                    if (isTablet && row.size == 1) {
+                        Spacer(modifier = Modifier.weight(1f))
                     }
                 }
             }
@@ -308,30 +328,40 @@ fun ToolsScreen(
                 )
             }
 
-            items(UsbBridgeDatabase.knownBridges, key = { "${it.vendorId}_${it.productId}" }) { bridge ->
-                Surface(
-                    shape = MaterialTheme.shapes.medium,
-                    color = MaterialTheme.colorScheme.surfaceContainer,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .border(1.dp, MaterialTheme.colorScheme.outlineVariant, MaterialTheme.shapes.medium)
+            items(bridgeRows, key = { row -> row.joinToString("_") { "${it.vendorId}_${it.productId}" } }) { row ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Row(
-                        modifier = Modifier.padding(12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Text(
-                            text = "%04X:%04X".format(bridge.vendorId, bridge.productId),
-                            fontFamily = MonoFontFamily,
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.secondary
-                        )
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(bridge.chipName, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium)
-                            Text(bridge.notes, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    row.forEach { bridge ->
+                        Surface(
+                            shape = MaterialTheme.shapes.medium,
+                            color = MaterialTheme.colorScheme.surfaceContainer,
+                            modifier = Modifier
+                                .weight(1f)
+                                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, MaterialTheme.shapes.medium)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Text(
+                                    text = "%04X:%04X".format(bridge.vendorId, bridge.productId),
+                                    fontFamily = MonoFontFamily,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.secondary
+                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(bridge.chipName, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium)
+                                    Text(bridge.notes, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            }
                         }
+                    }
+                    if (isTablet && row.size == 1) {
+                        Spacer(modifier = Modifier.weight(1f))
                     }
                 }
             }
