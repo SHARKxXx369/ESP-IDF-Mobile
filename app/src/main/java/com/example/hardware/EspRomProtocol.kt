@@ -57,6 +57,12 @@ class EspRomProtocol(
                 .put(data)
                 .array()
 
+        fun isCompleteResponse(bytes: ByteArray, expectedOp: Byte): Boolean {
+            if (bytes.size < 10 || bytes[0] != 0x01.toByte() || bytes[1] != expectedOp) return false
+            val length = (bytes[2].toInt() and 0xFF) or ((bytes[3].toInt() and 0xFF) shl 8)
+            return length >= 2 && bytes.size >= 8 + length
+        }
+
         fun parseMd5Response(payload: ByteArray, statusBytesLength: Int): String {
             val dataLen = payload.size - statusBytesLength
             if (dataLen < 32) {
@@ -402,7 +408,9 @@ class EspRomProtocol(
             .putInt(if (reboot) 0 else 1)
             .array()
         sendCommand(CMD_FLASH_END, data, 0)
-        readResponse(CMD_FLASH_END, 2000)
+        // Data is already MD5-verified here and a rebooting chip may not answer, so only report.
+        val resp = readResponse(CMD_FLASH_END, 2000)
+        if (resp != null && resp.statusByte != 0) log("FLASH_END returned error 0x${resp.errorByte.toString(16)}")
     }
 
     fun spiFlashMd5(address: Long, size: Int): String {
@@ -474,21 +482,18 @@ class EspRomProtocol(
                     SLIP_END -> {
                         val bytes = frame.toByteArray()
                         frame.reset()
-                        if (bytes.size >= 10 && bytes[0] == 0x01.toByte() && bytes[1] == expectedOp) {
+                        // A truncated frame must never count as a successful response.
+                        if (isCompleteResponse(bytes, expectedOp)) {
                             val bb = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
                             val payloadLen = bb.getShort(2).toInt() and 0xFFFF
                             val value = bb.getInt(4).toLong() and 0xFFFFFFFFL
-                            val payload = if (bytes.size >= 8 + payloadLen) {
-                                bytes.copyOfRange(8, 8 + payloadLen)
-                            } else ByteArray(0)
-                            val (status, err) = when {
-                                payload.size >= statusBytesLength && statusBytesLength == 4 ->
-                                    (payload[payload.size - 4].toInt() and 0xFF) to
-                                        (payload[payload.size - 3].toInt() and 0xFF)
-                                payload.size >= 2 ->
-                                    (payload[payload.size - 2].toInt() and 0xFF) to
-                                        (payload[payload.size - 1].toInt() and 0xFF)
-                                else -> 0 to 0
+                            val payload = bytes.copyOfRange(8, 8 + payloadLen)
+                            val (status, err) = if (payload.size >= 4 && statusBytesLength == 4) {
+                                (payload[payload.size - 4].toInt() and 0xFF) to
+                                    (payload[payload.size - 3].toInt() and 0xFF)
+                            } else {
+                                (payload[payload.size - 2].toInt() and 0xFF) to
+                                    (payload[payload.size - 1].toInt() and 0xFF)
                             }
                             return CommandResponse(value, payload, status, err, bytes)
                         }

@@ -336,7 +336,10 @@ class UsbSerialManager(private val context: Context) {
         scope.launch {
             try {
                 val payload = (text + lineEnding).toByteArray(Charsets.UTF_8)
-                driver.write(payload)
+                usbMutex.withLock {
+                    if (driver !== activeDriver) return@launch
+                    driver.write(payload)
+                }
                 appendSystemLog(SerialLogLevel.RAW, "TX", text)
             } catch (e: Exception) {
                 appendSystemLog(SerialLogLevel.ERROR, "TX", e.message ?: "Write error")
@@ -352,7 +355,10 @@ class UsbSerialManager(private val context: Context) {
         val driver = activeDriver ?: return
         scope.launch {
             try {
-                driver.pulseReset()
+                usbMutex.withLock {
+                    if (driver !== activeDriver) return@launch
+                    driver.pulseReset()
+                }
                 appendSystemLog(SerialLogLevel.INFO, "RTS", "Hardware EN reset pulse sent")
             } catch (e: Exception) {
                 appendSystemLog(SerialLogLevel.ERROR, "RTS", e.message ?: "Reset failed")
@@ -368,7 +374,10 @@ class UsbSerialManager(private val context: Context) {
         val driver = activeDriver ?: return
         scope.launch {
             try {
-                driver.enterBootloader()
+                usbMutex.withLock {
+                    if (driver !== activeDriver) return@launch
+                    driver.enterBootloader()
+                }
                 appendSystemLog(SerialLogLevel.INFO, "BOOT", "DTR/RTS bootloader entry sequence sent")
             } catch (e: Exception) {
                 appendSystemLog(SerialLogLevel.ERROR, "BOOT", e.message ?: "Boot sequence failed")

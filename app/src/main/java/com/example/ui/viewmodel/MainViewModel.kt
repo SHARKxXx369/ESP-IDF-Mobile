@@ -369,7 +369,12 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
                 val skippedSuffix = if (imported.skippedFiles.isNotEmpty()) {
                     " • skipped ${imported.skippedFiles.size} file(s) in build/managed_components"
                 } else ""
-                emitMessage("Imported ${imported.name} (${imported.files.size} files)$skippedSuffix")
+                val missing = imported.unsupportedFiles
+                val missingSuffix = if (missing.isNotEmpty()) {
+                    val names = missing.take(3).joinToString() + if (missing.size > 3) "…" else ""
+                    " • NOT imported (${missing.size}): $names"
+                } else ""
+                emitMessage("Imported ${imported.name} (${imported.files.size} files)$skippedSuffix$missingSuffix")
             }.onFailure { err ->
                 emitMessage("Import failed: ${err.message}")
             }

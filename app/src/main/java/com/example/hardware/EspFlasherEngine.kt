@@ -3,6 +3,7 @@ package com.example.hardware
 import android.content.ContentResolver
 import android.net.Uri
 import com.example.domain.EspTarget
+import com.example.domain.FlashLayout
 import com.example.domain.FlasherArgsParser
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -303,6 +304,10 @@ class EspFlasherEngine(
                 val offset = seg.parsedOffset!!
                 Triple(seg, offset, bytes)
             }
+            FlashLayout.problem(
+                loaded.map { FlashLayout.Region(it.first.label, it.second, it.third.size.toLong()) },
+                _state.value.detectedFlashSizeMb?.let { it * 1024L * 1024L }
+            )?.let { error(it) }
             val totalBytes = loaded.sumOf { it.third.size.toLong() }.coerceAtLeast(1L)
             var bytesSent = 0L
 
@@ -460,6 +465,11 @@ class EspFlasherEngine(
             appendLog("Flash complete.")
             onFlashSucceeded?.invoke(reboot)
             true
+        } catch (e: java.util.concurrent.CancellationException) {
+            val msg = "Flashing cancelled. The firmware may be incomplete; flash again before using the board."
+            appendLog(msg)
+            _state.value = _state.value.copy(statusError = msg)
+            false
         } catch (e: Exception) {
             appendLog("ERROR: ${e.message}")
             _state.value = _state.value.copy(statusError = e.message ?: "Flashing failed.")

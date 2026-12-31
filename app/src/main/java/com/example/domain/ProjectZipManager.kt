@@ -14,7 +14,9 @@ data class ImportedZipProject(
     val target: EspTarget,
     val flashSizeMb: Int,
     val files: Map<String, String>,
-    val skippedFiles: List<String> = emptyList()
+    val skippedFiles: List<String> = emptyList(),
+    /** Files that are part of the project but could not be imported (binary, unknown type or size limit). */
+    val unsupportedFiles: List<String> = emptyList()
 )
 
 object ProjectZipManager {
@@ -68,6 +70,7 @@ object ProjectZipManager {
         runCatching {
             val rawEntries = linkedMapOf<String, String>()
             val skippedFiles = mutableListOf<String>()
+            val unsupportedFiles = mutableListOf<String>()
             resolver.openInputStream(sourceUri)?.use { input ->
                 ZipInputStream(input).use { zis ->
                     var entry = zis.nextEntry
@@ -78,11 +81,11 @@ object ProjectZipManager {
                         if (!entry.isDirectory) {
                             if (isExcludedDirectoryPath(name)) {
                                 skippedFiles.add(name)
-                            } else if (!name.contains("..") &&
-                                !name.startsWith("/") &&
-                                isSupportedTextFile(name) &&
-                                totalBytes < maxTotalBytes
+                            } else if (name.contains("..") || name.startsWith("/") ||
+                                !isSupportedTextFile(name) || totalBytes >= maxTotalBytes
                             ) {
+                                unsupportedFiles.add(name)
+                            } else {
                                 val buffer = ByteArrayOutputStream()
                                 val chunk = ByteArray(4096)
                                 var read: Int
@@ -91,7 +94,11 @@ object ProjectZipManager {
                                     if (totalBytes > maxTotalBytes) break
                                     buffer.write(chunk, 0, read)
                                 }
-                                rawEntries[name] = buffer.toString(Charsets.UTF_8.name())
+                                if (totalBytes > maxTotalBytes) {
+                                    unsupportedFiles.add(name)
+                                } else {
+                                    rawEntries[name] = buffer.toString(Charsets.UTF_8.name())
+                                }
                             }
                         }
                         zis.closeEntry()
@@ -134,7 +141,8 @@ object ProjectZipManager {
                 target = target,
                 flashSizeMb = flashMb,
                 files = normalizedFiles,
-                skippedFiles = skippedFiles.map { it.removePrefix(stripPrefix).trimStart('/') }
+                skippedFiles = skippedFiles.map { it.removePrefix(stripPrefix).trimStart('/') },
+                unsupportedFiles = unsupportedFiles.map { it.removePrefix(stripPrefix).trimStart('/') }
             )
         }
     }
@@ -143,7 +151,9 @@ object ProjectZipManager {
         val lower = path.lowercase()
         val allowedExt = listOf(
             ".c", ".h", ".cpp", ".hpp", ".cc", ".cmake", ".txt", ".csv",
-            ".md", ".json", ".yml", ".yaml", ".conf", ".projbuild", ".defaults"
+            ".md", ".json", ".yml", ".yaml", ".conf", ".projbuild", ".defaults",
+            ".s", ".ld", ".lf", ".inc", ".ini", ".toml", ".py",
+            ".pem", ".crt", ".key", ".html", ".css", ".js", ".svg"
         )
         val fileName = lower.substringAfterLast('/')
         return fileName == "sdkconfig" ||
