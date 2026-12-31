@@ -14,6 +14,7 @@ enum class EspTarget(
     val hasBluetooth: Boolean,
     val defaultFlashMb: Int,
     val chipMagicValues: List<Long>,
+    val chipId: Int,
     val romSupportsEncryptedFlash: Boolean
 ) {
     ESP32(
@@ -30,6 +31,7 @@ enum class EspTarget(
         hasBluetooth = true,
         defaultFlashMb = 4,
         chipMagicValues = listOf(0x00F01D83L),
+        chipId = 0,
         romSupportsEncryptedFlash = false
     ),
     ESP32_S2(
@@ -46,6 +48,7 @@ enum class EspTarget(
         hasBluetooth = false,
         defaultFlashMb = 4,
         chipMagicValues = listOf(0x000007C6L),
+        chipId = 2,
         romSupportsEncryptedFlash = true
     ),
     ESP32_S3(
@@ -62,6 +65,7 @@ enum class EspTarget(
         hasBluetooth = true,
         defaultFlashMb = 4,
         chipMagicValues = listOf(0x00000009L),
+        chipId = 9,
         romSupportsEncryptedFlash = true
     ),
     ESP32_C3(
@@ -78,6 +82,7 @@ enum class EspTarget(
         hasBluetooth = true,
         defaultFlashMb = 4,
         chipMagicValues = listOf(0x6921506FL, 0x1B31506FL),
+        chipId = 5,
         romSupportsEncryptedFlash = true
     ),
     ESP32_C6(
@@ -94,6 +99,7 @@ enum class EspTarget(
         hasBluetooth = true,
         defaultFlashMb = 4,
         chipMagicValues = listOf(0x2CE0806FL),
+        chipId = 13,
         romSupportsEncryptedFlash = true
     ),
     ESP32_H2(
@@ -110,6 +116,7 @@ enum class EspTarget(
         hasBluetooth = true,
         defaultFlashMb = 4,
         chipMagicValues = listOf(0xD7B73E80L),
+        chipId = 16,
         romSupportsEncryptedFlash = true
     );
 
@@ -119,5 +126,8 @@ enum class EspTarget(
 
         fun fromMagic(magic: Long): EspTarget? =
             entries.firstOrNull { magic in it.chipMagicValues }
+
+        fun fromChipId(chipId: Int): EspTarget? =
+            entries.firstOrNull { it.chipId == chipId }
     }
 }

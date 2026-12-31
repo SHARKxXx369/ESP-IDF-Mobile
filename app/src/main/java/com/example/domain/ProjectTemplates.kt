@@ -88,7 +88,7 @@ object ProjectTemplates {
                     |idf_component_register(
                     |    SRCS "main.c"
                     |    INCLUDE_DIRS "."
-                    |    REQUIRES driver freertos esp_system log
+                    |    REQUIRES esp_driver_gpio freertos esp_system log
                     |)
                 """.trimMargin() + "\n"
             }
@@ -97,7 +97,7 @@ object ProjectTemplates {
                 |idf_component_register(
                 |    SRCS "main.c"
                 |    INCLUDE_DIRS "."
-                |    REQUIRES driver freertos esp_system log
+                |    REQUIRES freertos esp_system log
                 |)
             """.trimMargin() + "\n"
         }
@@ -141,8 +141,8 @@ object ProjectTemplates {
         if (useLedStrip) {
             files["main/idf_component.yml"] = """
                 |dependencies:
-                |  espressif/led_strip: "^2.5.5"
-                |  idf: ">=5.0"
+                |  espressif/led_strip: "^3.1.1"
+                |  idf: ">=5.2"
             """.trimMargin() + "\n"
         }
         return files
@@ -299,26 +299,109 @@ object ProjectTemplates {
     """.trimMargin() + "\n"
 
     private fun bleMainC(name: String): String = """
+        |#include <string.h>
         |#include "esp_log.h"
         |#include "nvs_flash.h"
         |#include "nimble/nimble_port.h"
         |#include "nimble/nimble_port_freertos.h"
         |#include "host/ble_hs.h"
+        |#include "host/ble_uuid.h"
         |#include "services/gap/ble_svc_gap.h"
+        |#include "services/gatt/ble_svc_gatt.h"
+        |
+        |#define DEVICE_NAME "$name"
+        |#define GATT_SVC_ENV_UUID       0x181A
+        |#define GATT_CHR_STATUS_UUID    0x2A56
         |
         |static const char *TAG = "$name";
+        |static uint8_t s_status_value = 0x01;
+        |static uint8_t s_own_addr_type;
+        |
+        |static int gatt_status_access_cb(uint16_t conn_handle, uint16_t attr_handle,
+        |                                 struct ble_gatt_access_ctxt *ctxt, void *arg)
+        |{
+        |    if (ctxt->op == BLE_GATT_ACCESS_OP_READ_CHR) {
+        |        int rc = os_mbuf_append(ctxt->om, &s_status_value, sizeof(s_status_value));
+        |        return rc == 0 ? 0 : BLE_ATT_ERR_INSUFFICIENT_RES;
+        |    }
+        |    return BLE_ATT_ERR_UNLIKELY;
+        |}
+        |
+        |static const struct ble_gatt_svc_def gatt_svr_svcs[] = {
+        |    {
+        |        .type = BLE_GATT_SVC_TYPE_PRIMARY,
+        |        .uuid = BLE_UUID16_DECLARE(GATT_SVC_ENV_UUID),
+        |        .characteristics = (struct ble_gatt_chr_def[]) {
+        |            {
+        |                .uuid = BLE_UUID16_DECLARE(GATT_CHR_STATUS_UUID),
+        |                .access_cb = gatt_status_access_cb,
+        |                .flags = BLE_GATT_CHR_F_READ | BLE_GATT_CHR_F_NOTIFY,
+        |            },
+        |            { 0 }
+        |        },
+        |    },
+        |    { 0 }
+        |};
+        |
+        |static void start_advertising(void);
+        |
+        |static int gap_event_cb(struct ble_gap_event *event, void *arg)
+        |{
+        |    switch (event->type) {
+        |    case BLE_GAP_EVENT_CONNECT:
+        |        ESP_LOGI(TAG, "GAP connect status=%d", event->connect.status);
+        |        if (event->connect.status != 0) {
+        |            start_advertising();
+        |        }
+        |        return 0;
+        |    case BLE_GAP_EVENT_DISCONNECT:
+        |        ESP_LOGI(TAG, "GAP disconnect reason=%d; restarting advertising", event->disconnect.reason);
+        |        start_advertising();
+        |        return 0;
+        |    case BLE_GAP_EVENT_ADV_COMPLETE:
+        |        start_advertising();
+        |        return 0;
+        |    default:
+        |        return 0;
+        |    }
+        |}
         |
         |static void start_advertising(void)
         |{
+        |    struct ble_hs_adv_fields fields = {0};
+        |    fields.flags = BLE_HS_ADV_F_DISC_GEN | BLE_HS_ADV_F_BREDR_UNSUP;
+        |    fields.tx_pwr_lvl_is_present = 1;
+        |    fields.tx_pwr_lvl = BLE_HS_ADV_TX_PWR_LVL_AUTO;
+        |
+        |    const char *dev_name = ble_svc_gap_device_name();
+        |    fields.name = (uint8_t *)dev_name;
+        |    fields.name_len = strlen(dev_name);
+        |    fields.name_is_complete = 1;
+        |
+        |    int rc = ble_gap_adv_set_fields(&fields);
+        |    if (rc != 0) {
+        |        ESP_LOGE(TAG, "Failed to set adv fields (rc=%d)", rc);
+        |        return;
+        |    }
+        |
         |    struct ble_gap_adv_params adv_params = {0};
         |    adv_params.conn_mode = BLE_GAP_CONN_MODE_UND;
         |    adv_params.disc_mode = BLE_GAP_DISC_MODE_GEN;
-        |    ble_gap_adv_start(BLE_OWN_ADDR_PUBLIC, NULL, BLE_HS_FOREVER, &adv_params, NULL, NULL);
-        |    ESP_LOGI(TAG, "NimBLE advertising started");
+        |    rc = ble_gap_adv_start(s_own_addr_type, NULL, BLE_HS_FOREVER, &adv_params, gap_event_cb, NULL);
+        |    if (rc != 0) {
+        |        ESP_LOGE(TAG, "Failed to start advertising (rc=%d)", rc);
+        |        return;
+        |    }
+        |    ESP_LOGI(TAG, "NimBLE advertising started as '%s'", dev_name);
         |}
         |
         |static void on_sync(void)
         |{
+        |    int rc = ble_hs_id_infer_auto(0, &s_own_addr_type);
+        |    if (rc != 0) {
+        |        ESP_LOGE(TAG, "Failed to infer address type (rc=%d)", rc);
+        |        return;
+        |    }
         |    start_advertising();
         |}
         |
@@ -330,9 +413,19 @@ object ProjectTemplates {
         |
         |void app_main(void)
         |{
-        |    ESP_ERROR_CHECK(nvs_flash_init());
+        |    esp_err_t ret = nvs_flash_init();
+        |    if (ret == ESP_ERR_NVS_NO_FREE_PAGES || ret == ESP_ERR_NVS_NEW_VERSION_FOUND) {
+        |        ESP_ERROR_CHECK(nvs_flash_erase());
+        |        ret = nvs_flash_init();
+        |    }
+        |    ESP_ERROR_CHECK(ret);
+        |
         |    ESP_ERROR_CHECK(nimble_port_init());
-        |    ble_svc_gap_device_name_set("$name");
+        |    ble_svc_gap_init();
+        |    ble_svc_gatt_init();
+        |    ESP_ERROR_CHECK(ble_gatts_count_cfg(gatt_svr_svcs));
+        |    ESP_ERROR_CHECK(ble_gatts_add_svcs(gatt_svr_svcs));
+        |    ESP_ERROR_CHECK(ble_svc_gap_device_name_set(DEVICE_NAME));
         |    ble_hs_cfg.sync_cb = on_sync;
         |    nimble_port_freertos_init(host_task);
         |}
@@ -408,18 +501,27 @@ object ProjectTemplates {
     ): String {
         val btEnabled = template == ProjectTemplateType.BLE_GATT && target.hasBluetooth
         val wifiEnabled = template == ProjectTemplateType.WIFI_STA
-        val flashSizeKey = "${flashSizeMb}MB"
+        val flashSizeBlock = SdkConfigParser.formatChoiceGroup(
+            SdkConfigParser.flashSizeChoiceKeys,
+            "CONFIG_ESPTOOLPY_FLASHSIZE_${flashSizeMb}MB"
+        )
+        val flashModeBlock = SdkConfigParser.formatChoiceGroup(
+            SdkConfigParser.flashModeChoiceKeys,
+            "CONFIG_ESPTOOLPY_FLASHMODE_DIO"
+        )
+        val logLevelBlock = SdkConfigParser.formatChoiceGroup(
+            SdkConfigParser.logLevelChoiceKeys,
+            "CONFIG_LOG_DEFAULT_LEVEL_INFO"
+        )
         return """
             |#
             |# ESP-IDF sdkconfig.defaults generated by IDF Studio
             |#
             |CONFIG_IDF_TARGET="${target.id}"
             |
-            |# Serial flasher config
-            |CONFIG_ESPTOOLPY_FLASHMODE="dio"
-            |CONFIG_ESPTOOLPY_FLASHFREQ="80m"
-            |CONFIG_ESPTOOLPY_FLASHSIZE="$flashSizeKey"
-            |CONFIG_ESPTOOLPY_MONITOR_BAUD=115200
+            |# Serial flasher config (Kconfig choice symbols)
+            |$flashModeBlock
+            |$flashSizeBlock
             |
             |# Partition Table (custom single-factory table)
             |CONFIG_PARTITION_TABLE_CUSTOM=y
@@ -430,8 +532,8 @@ object ProjectTemplates {
             |CONFIG_FREERTOS_HZ=100
             |CONFIG_ESP_MAIN_TASK_STACK_SIZE=3584
             |
-            |# Log output
-            |CONFIG_LOG_DEFAULT_LEVEL=3
+            |# Log output (Kconfig choice symbols)
+            |$logLevelBlock
             |CONFIG_LOG_COLORS=y
             |CONFIG_LOG_TIMESTAMP_SOURCE_RTOS=y
             |${if (target.hasNativeUsb) "CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG=y" else "# CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG is not set"}

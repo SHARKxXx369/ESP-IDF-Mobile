@@ -27,13 +27,31 @@ data class SdkConfigEntry(
 
 object SdkConfigParser {
 
+    val flashSizeMbOptions = listOf(1, 2, 4, 8, 16, 32)
+    val flashSizeChoiceKeys = flashSizeMbOptions.map { "CONFIG_ESPTOOLPY_FLASHSIZE_${it}MB" }
+
+    val flashModeOptions = listOf("QIO", "QOUT", "DIO", "DOUT")
+    val flashModeChoiceKeys = flashModeOptions.map { "CONFIG_ESPTOOLPY_FLASHMODE_$it" }
+
+    val logLevelOptions = listOf("NONE", "ERROR", "WARN", "INFO", "DEBUG", "VERBOSE")
+    val logLevelChoiceKeys = logLevelOptions.map { "CONFIG_LOG_DEFAULT_LEVEL_$it" }
+
+    private val choiceGroups = listOf(
+        flashSizeChoiceKeys,
+        flashModeChoiceKeys,
+        logLevelChoiceKeys
+    )
+
+    private val deprecatedDerivedKeys = setOf(
+        "CONFIG_ESPTOOLPY_FLASHSIZE",
+        "CONFIG_ESPTOOLPY_FLASHMODE",
+        "CONFIG_ESPTOOLPY_FLASHFREQ",
+        "CONFIG_ESPTOOLPY_MONITOR_BAUD",
+        "CONFIG_LOG_DEFAULT_LEVEL"
+    )
+
     private val enumOptions = mapOf(
-        "CONFIG_IDF_TARGET" to EspTarget.entries.map { it.id },
-        "CONFIG_ESPTOOLPY_FLASHMODE" to listOf("dio", "qio", "dout", "qout"),
-        "CONFIG_ESPTOOLPY_FLASHFREQ" to listOf("80m", "40m", "26m", "20m"),
-        "CONFIG_ESPTOOLPY_FLASHSIZE" to listOf("2MB", "4MB", "8MB", "16MB", "32MB"),
-        "CONFIG_ESPTOOLPY_MONITOR_BAUD" to listOf("9600", "57600", "115200", "230400", "460800", "921600"),
-        "CONFIG_LOG_DEFAULT_LEVEL" to listOf("0", "1", "2", "3", "4", "5")
+        "CONFIG_IDF_TARGET" to EspTarget.entries.map { it.id }
     )
 
     fun isInternalKey(key: String): Boolean =
@@ -43,6 +61,16 @@ object SdkConfigParser {
             key.startsWith("CONFIG_IDF_TOOLCHAIN") ||
             key.startsWith("CONFIG_SOC_")
 
+    fun isDerivedOrRemovedKey(key: String): Boolean = key in deprecatedDerivedKeys
+
+    fun choiceGroupFor(key: String): List<String>? =
+        choiceGroups.firstOrNull { key in it }
+
+    fun formatChoiceGroup(keys: List<String>, selectedKey: String): String =
+        keys.joinToString("\n") { key ->
+            if (key == selectedKey) "$key=y" else "# $key is not set"
+        }
+
     fun parse(content: String, includeInternal: Boolean = false): List<SdkConfigEntry> {
         val entries = mutableListOf<SdkConfigEntry>()
         content.lineSequence().forEach { rawLine ->
@@ -51,7 +79,7 @@ object SdkConfigParser {
 
             if (line.startsWith("# CONFIG_") && line.endsWith(" is not set")) {
                 val key = line.removePrefix("# ").removeSuffix(" is not set").trim()
-                if (!includeInternal && isInternalKey(key)) return@forEach
+                if (!includeInternal && (isInternalKey(key) || isDerivedOrRemovedKey(key))) return@forEach
                 entries.add(
                     SdkConfigEntry(
                         key = key,
@@ -65,7 +93,7 @@ object SdkConfigParser {
 
             if (line.startsWith("CONFIG_") && line.contains("=")) {
                 val key = line.substringBefore("=").trim()
-                if (!includeInternal && isInternalKey(key)) return@forEach
+                if (!includeInternal && (isInternalKey(key) || isDerivedOrRemovedKey(key))) return@forEach
                 val rawVal = line.substringAfter("=").trim()
                 val parsedValue = when {
                     rawVal == "y" -> SdkConfigValue.BoolVal(true)
@@ -95,6 +123,41 @@ object SdkConfigParser {
     }
 
     fun updateEntry(content: String, key: String, newValue: SdkConfigValue): String {
+        val group = choiceGroupFor(key)
+        if (group != null && newValue is SdkConfigValue.BoolVal && newValue.enabled) {
+            return setChoice(content, group, key)
+        }
+        return setSingleEntry(content, key, newValue)
+    }
+
+    fun setFlashSizeChoice(content: String, flashSizeMb: Int): String =
+        setChoice(content, flashSizeChoiceKeys, "CONFIG_ESPTOOLPY_FLASHSIZE_${flashSizeMb}MB")
+
+    fun setFlashModeChoice(content: String, mode: String): String =
+        setChoice(content, flashModeChoiceKeys, "CONFIG_ESPTOOLPY_FLASHMODE_${mode.uppercase()}")
+
+    fun setLogLevelChoice(content: String, level: String): String =
+        setChoice(content, logLevelChoiceKeys, "CONFIG_LOG_DEFAULT_LEVEL_${level.uppercase()}")
+
+    fun setChoice(content: String, groupKeys: List<String>, selectedKey: String): String {
+        var updated = content
+        // Remove deprecated derived string key matching this choice group
+        val legacyKey = when (groupKeys) {
+            flashSizeChoiceKeys -> "CONFIG_ESPTOOLPY_FLASHSIZE"
+            flashModeChoiceKeys -> "CONFIG_ESPTOOLPY_FLASHMODE"
+            logLevelChoiceKeys -> "CONFIG_LOG_DEFAULT_LEVEL"
+            else -> null
+        }
+        if (legacyKey != null) {
+            updated = removeKey(updated, legacyKey)
+        }
+        groupKeys.forEach { key ->
+            updated = setSingleEntry(updated, key, SdkConfigValue.BoolVal(key == selectedKey))
+        }
+        return updated
+    }
+
+    private fun setSingleEntry(content: String, key: String, newValue: SdkConfigValue): String {
         val formattedLine = formatEntry(key, newValue)
         var replaced = false
         val lines = content.lines().map { rawLine ->
@@ -116,6 +179,14 @@ object SdkConfigParser {
         }
     }
 
+    fun removeKey(content: String, key: String): String =
+        content.lines()
+            .filterNot { rawLine ->
+                val trimmed = rawLine.trim()
+                trimmed.startsWith("$key=") || trimmed == "# $key is not set"
+            }
+            .joinToString("\n")
+
     fun formatEntry(key: String, value: SdkConfigValue): String = when (value) {
         is SdkConfigValue.BoolVal -> if (value.enabled) "$key=y" else "# $key is not set"
         is SdkConfigValue.StringVal -> "$key=\"${value.value}\""
@@ -130,6 +201,92 @@ object SdkConfigParser {
                 is SdkConfigValue.BoolVal -> if (v.enabled) "y" else "n"
             }
         }
+
+    fun readFlashSizeMb(content: String): Int? {
+        val entries = parse(content, includeInternal = true)
+        for (mb in flashSizeMbOptions) {
+            val key = "CONFIG_ESPTOOLPY_FLASHSIZE_${mb}MB"
+            val entry = entries.firstOrNull { it.key == key }
+            if (entry?.value is SdkConfigValue.BoolVal && entry.value.enabled) {
+                return mb
+            }
+        }
+        // Fallback for legacy derived string format
+        val legacy = readString(content, "CONFIG_ESPTOOLPY_FLASHSIZE") ?: return null
+        return legacy.removeSuffix("MB").removeSuffix("mb").toIntOrNull()
+    }
+
+    fun readFlashMode(content: String): String? {
+        val entries = parse(content, includeInternal = true)
+        for (mode in flashModeOptions) {
+            val key = "CONFIG_ESPTOOLPY_FLASHMODE_$mode"
+            val entry = entries.firstOrNull { it.key == key }
+            if (entry?.value is SdkConfigValue.BoolVal && entry.value.enabled) {
+                return mode
+            }
+        }
+        return readString(content, "CONFIG_ESPTOOLPY_FLASHMODE")?.uppercase()
+    }
+
+    fun readLogLevel(content: String): String? {
+        val entries = parse(content, includeInternal = true)
+        for (level in logLevelOptions) {
+            val key = "CONFIG_LOG_DEFAULT_LEVEL_$level"
+            val entry = entries.firstOrNull { it.key == key }
+            if (entry?.value is SdkConfigValue.BoolVal && entry.value.enabled) {
+                return level
+            }
+        }
+        val legacyInt = readString(content, "CONFIG_LOG_DEFAULT_LEVEL")?.toIntOrNull() ?: return null
+        return logLevelOptions.getOrNull(legacyInt)
+    }
+
+    /**
+     * Migrates legacy `sdkconfig` content to clean ESP-IDF 6.1 `sdkconfig.defaults` format:
+     * - converts derived strings (FLASHSIZE, FLASHMODE, LOG_DEFAULT_LEVEL) to Kconfig choice bools
+     * - removes FLASHFREQ, MONITOR_BAUD, and internal build-system keys
+     */
+    fun migrateLegacySdkConfig(legacyContent: String): String {
+        val flashSizeMb = readFlashSizeMb(legacyContent)
+        val flashMode = readFlashMode(legacyContent)
+        val logLevel = readLogLevel(legacyContent)
+
+        val keptLines = mutableListOf<String>()
+        legacyContent.lineSequence().forEach { rawLine ->
+            val trimmed = rawLine.trim()
+            if (trimmed.isEmpty()) {
+                keptLines.add("")
+                return@forEach
+            }
+            if (trimmed.startsWith("# CONFIG_") && trimmed.endsWith(" is not set")) {
+                val key = trimmed.removePrefix("# ").removeSuffix(" is not set").trim()
+                if (!isInternalKey(key) && !isDerivedOrRemovedKey(key)) {
+                    keptLines.add(rawLine)
+                }
+                return@forEach
+            }
+            if (trimmed.startsWith("CONFIG_") && trimmed.contains("=")) {
+                val key = trimmed.substringBefore("=").trim()
+                if (!isInternalKey(key) && !isDerivedOrRemovedKey(key)) {
+                    keptLines.add(rawLine)
+                }
+                return@forEach
+            }
+            keptLines.add(rawLine)
+        }
+
+        var result = keptLines.joinToString("\n").trimEnd() + "\n"
+        if (flashMode != null && flashMode in flashModeOptions) {
+            result = setFlashModeChoice(result, flashMode)
+        }
+        if (flashSizeMb != null && flashSizeMb in flashSizeMbOptions) {
+            result = setFlashSizeChoice(result, flashSizeMb)
+        }
+        if (logLevel != null && logLevel in logLevelOptions) {
+            result = setLogLevelChoice(result, logLevel)
+        }
+        return result.trimEnd() + "\n"
+    }
 
     private fun categorize(key: String): SdkConfigCategory = when {
         key.startsWith("CONFIG_IDF_TARGET") -> SdkConfigCategory.TARGET

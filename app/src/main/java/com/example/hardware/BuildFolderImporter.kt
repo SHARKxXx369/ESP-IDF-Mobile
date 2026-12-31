@@ -194,7 +194,7 @@ object BuildFolderImporter {
             lower.contains("bootloader") -> "Bootloader"
             lower.contains("partition") -> "Partition Table"
             lower.contains("ota_data") -> "OTA Data"
-            entry.offset == 0x10000L -> "Application"
+            entry.offset == 0x10000L -> "app"
             else -> baseName.substringBeforeLast('.').ifBlank { baseName }
         }
     }

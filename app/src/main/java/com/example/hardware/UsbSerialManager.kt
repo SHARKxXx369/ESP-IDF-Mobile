@@ -18,6 +18,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.nio.ByteBuffer
 import java.nio.CharBuffer
 import java.nio.charset.CodingErrorAction
@@ -74,9 +76,17 @@ class UsbSerialManager(private val context: Context) {
     private val _statusMessage = MutableStateFlow<String?>(null)
     val statusMessage: StateFlow<String?> = _statusMessage.asStateFlow()
 
+    val usbMutex = Mutex()
+    private val _isExclusiveFlashActive = MutableStateFlow(false)
+    val isExclusiveFlashActive: StateFlow<Boolean> = _isExclusiveFlashActive.asStateFlow()
+
     var onDeviceReadyForAutoAction: ((AttachedUsbDevice) -> Unit)? = null
     var shouldReconnectAfterDetach: Boolean = false
         private set
+
+    fun setExclusiveFlashActive(active: Boolean) {
+        _isExclusiveFlashActive.value = active
+    }
 
     private var lastPermissionRequestDevice: String? = null
     private var lastPermissionRequestAtMs: Long = 0L
@@ -100,7 +110,7 @@ class UsbSerialManager(private val context: Context) {
                     if (granted && device != null) {
                         _statusMessage.value = "USB permission granted for ${device.productName ?: device.deviceName}."
                         val attached = _devices.value.firstOrNull { it.deviceName == device.deviceName }
-                        if (attached != null && attached.driverType != UsbDriverType.UNKNOWN) {
+                        if (attached != null && attached.isKnownBridge) {
                             onDeviceReadyForAutoAction?.invoke(attached)
                         }
                     } else if (device != null) {
@@ -143,10 +153,10 @@ class UsbSerialManager(private val context: Context) {
         val candidate = if (device != null) {
             _devices.value.firstOrNull { it.deviceName == device.deviceName }
         } else {
-            _devices.value.firstOrNull { it.driverType != UsbDriverType.UNKNOWN }
+            _devices.value.firstOrNull { it.isKnownBridge }
         } ?: return
 
-        if (candidate.driverType == UsbDriverType.UNKNOWN) return
+        if (!candidate.isKnownBridge) return
 
         if (!candidate.hasPermission) {
             val now = System.currentTimeMillis()
@@ -195,32 +205,52 @@ class UsbSerialManager(private val context: Context) {
         usbManager.requestPermission(target.rawDevice, pi)
     }
 
-    fun connect(target: AttachedUsbDevice, baud: Int = _baudRate.value) {
+    fun connect(
+        target: AttachedUsbDevice,
+        baud: Int = _baudRate.value,
+        touchControlLines: Boolean = true
+    ) {
+        if (_isExclusiveFlashActive.value) {
+            _statusMessage.value = "USB port is busy flashing or probing. Please wait."
+            return
+        }
         if (!usbManager.hasPermission(target.rawDevice)) {
             requestPermission(target)
             return
         }
         shouldReconnectAfterDetach = false
-        disconnect(null)
         _baudRate.value = baud
         scope.launch {
+            if (!usbMutex.tryLock()) {
+                _statusMessage.value = "USB port is busy. Please wait."
+                return@launch
+            }
             try {
+                if (_isExclusiveFlashActive.value) {
+                    _statusMessage.value = "USB port is busy flashing or probing. Please wait."
+                    return@launch
+                }
+                closeDriverLocked(null)
                 val driver = UsbSerialDriver(usbManager, target.rawDevice, target.driverType)
-                driver.open(baud)
+                driver.open(baud, touchControlLines = touchControlLines)
                 activeDriver = driver
                 _connectedDevice.value = target.copy(hasPermission = true)
                 _statusMessage.value = null
                 val openDetail = if (target.isNativeUsb) "native USB" else "@ $baud baud (8N1)"
-                appendSystemLog(SerialLogLevel.INFO, "USB", "Opened ${target.chipLabel} $openDetail")
+                val lineNote = if (touchControlLines) "" else " (DTR/RTS unchanged)"
+                appendSystemLog(SerialLogLevel.INFO, "USB", "Opened ${target.chipLabel} $openDetail$lineNote")
                 startReaderLoop(driver)
             } catch (e: Exception) {
                 _statusMessage.value = e.message ?: "Failed to open serial port."
                 appendSystemLog(SerialLogLevel.ERROR, "USB", e.message ?: "Open failed")
+            } finally {
+                usbMutex.unlock()
             }
         }
     }
 
     fun changeBaudRate(newBaud: Int) {
+        if (_isExclusiveFlashActive.value) return
         _baudRate.value = newBaud
         scope.launch {
             try {
@@ -235,6 +265,10 @@ class UsbSerialManager(private val context: Context) {
     }
 
     fun disconnect(reason: String? = "Disconnected.") {
+        closeDriverLocked(reason)
+    }
+
+    private fun closeDriverLocked(reason: String?) {
         readJob?.cancel()
         readJob = null
         activeDriver?.close()
@@ -252,6 +286,10 @@ class UsbSerialManager(private val context: Context) {
     }
 
     fun send(text: String, lineEnding: String) {
+        if (_isExclusiveFlashActive.value) {
+            _statusMessage.value = "USB port is busy flashing or probing."
+            return
+        }
         val driver = activeDriver ?: run {
             _statusMessage.value = "Connect to a USB serial device first."
             return
@@ -268,6 +306,10 @@ class UsbSerialManager(private val context: Context) {
     }
 
     fun pulseReset() {
+        if (_isExclusiveFlashActive.value) {
+            _statusMessage.value = "USB port is busy flashing or probing."
+            return
+        }
         val driver = activeDriver ?: return
         scope.launch {
             try {
@@ -280,6 +322,10 @@ class UsbSerialManager(private val context: Context) {
     }
 
     fun enterBootloader() {
+        if (_isExclusiveFlashActive.value) {
+            _statusMessage.value = "USB port is busy flashing or probing."
+            return
+        }
         val driver = activeDriver ?: return
         scope.launch {
             try {
@@ -310,10 +356,17 @@ class UsbSerialManager(private val context: Context) {
 
     /**
      * Temporarily releases monitor ownership so the ROM flasher can exclusively drive the USB port.
+     * Caller must hold [usbMutex].
      */
-    fun releaseForFlashing() {
+    fun releaseForFlashingLocked() {
         if (activeDriver != null) {
-            disconnect("Port released for ROM flashing.")
+            closeDriverLocked("Port released for ROM flashing.")
+        }
+    }
+
+    suspend fun releaseForFlashing() {
+        usbMutex.withLock {
+            releaseForFlashingLocked()
         }
     }
 

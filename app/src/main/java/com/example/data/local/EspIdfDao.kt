@@ -16,6 +16,9 @@ interface EspIdfDao {
     @Query("SELECT * FROM esp_projects WHERE id = :projectId LIMIT 1")
     fun observeProject(projectId: Long): Flow<EspProjectEntity?>
 
+    @Query("SELECT * FROM esp_projects ORDER BY updatedAt DESC")
+    suspend fun getAllProjects(): List<EspProjectEntity>
+
     @Query("SELECT COUNT(*) FROM esp_projects")
     suspend fun getProjectCount(): Int
 

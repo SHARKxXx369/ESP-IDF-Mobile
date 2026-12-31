@@ -8,10 +8,17 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -33,12 +40,14 @@ import com.example.domain.SdkConfigValue
 import com.example.ui.components.ChipTargetBadge
 import com.example.ui.theme.MonoFontFamily
 import com.example.ui.viewmodel.EditorState
+import com.example.ui.viewmodel.PendingPartitionResize
 
 @Composable
 fun EditorScreen(
     activeProject: EspProjectEntity?,
     files: List<ProjectFileEntity>,
     editorState: EditorState,
+    pendingPartitionResize: PendingPartitionResize?,
     onOpenFile: (ProjectFileEntity) -> Unit,
     onDraftChange: (String) -> Unit,
     onInsertSnippet: (String) -> Unit,
@@ -51,6 +60,8 @@ fun EditorScreen(
     onUpdateSdkConfig: (String, SdkConfigValue) -> Unit,
     onSavePartitions: (List<PartitionEntry>) -> Unit,
     onChangeFlashSize: (Int) -> Unit,
+    onConfirmPartitionResize: (Boolean) -> Unit,
+    onDismissPartitionResize: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     if (activeProject == null) {
@@ -154,5 +165,51 @@ fun EditorScreen(
                 )
             }
         }
+    }
+
+    if (pendingPartitionResize != null) {
+        AlertDialog(
+            onDismissRequest = onDismissPartitionResize,
+            title = { Text("Custom partition table detected") },
+            text = {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = "Changing flash size to ${pendingPartitionResize.newFlashSizeMb} MB will NOT silently overwrite your custom partitions.csv. Review the proposed table below:",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    Surface(
+                        shape = MaterialTheme.shapes.small,
+                        color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = pendingPartitionResize.proposedCsv.trimEnd(),
+                            fontFamily = MonoFontFamily,
+                            style = MaterialTheme.typography.labelSmall,
+                            modifier = Modifier.padding(10.dp)
+                        )
+                    }
+                    OutlinedButton(
+                        onClick = { onConfirmPartitionResize(false) },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Keep current partitions.csv")
+                    }
+                }
+            },
+            confirmButton = {
+                Button(onClick = { onConfirmPartitionResize(true) }) {
+                    Text("Replace table")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = onDismissPartitionResize) {
+                    Text("Cancel")
+                }
+            }
+        )
     }
 }

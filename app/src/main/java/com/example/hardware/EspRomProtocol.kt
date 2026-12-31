@@ -30,6 +30,7 @@ class EspRomProtocol(
         const val CMD_SPI_ATTACH: Byte = 0x0D
         const val CMD_CHANGE_BAUDRATE: Byte = 0x0F
         const val CMD_SPI_FLASH_MD5: Byte = 0x13
+        const val CMD_GET_SECURITY_INFO: Byte = 0x14
 
         const val CHIP_DETECT_MAGIC_REG = 0x40001000L
         const val FLASH_WRITE_SIZE = 0x400 // 1024-byte ROM block size
@@ -96,6 +97,19 @@ class EspRomProtocol(
                 0x1B -> 128
                 else -> null
             }
+        }
+
+        /**
+         * Parses chip_id from esptool GET_SECURITY_INFO (0x14) response payload.
+         * Format (20 data bytes on S3/C3/C6/H2/C2/P4, before status bytes):
+         *   flags (4B) | flash_crypt_cnt (1B) | key_purposes (7B) | chip_id (uint32 LE @ 12) | eco_version (4B)
+         * ESP32-S2 returns 12 bytes without chip_id, so returns null and falls back to magic reg.
+         */
+        fun parseSecurityInfoChipId(payload: ByteArray, statusBytesLength: Int = 4): Int? {
+            val dataLen = payload.size - statusBytesLength
+            if (dataLen < 16) return null
+            val bb = ByteBuffer.wrap(payload, 0, dataLen).order(ByteOrder.LITTLE_ENDIAN)
+            return bb.getInt(12)
         }
 
         fun slipEncode(packet: ByteArray): ByteArray {
@@ -177,6 +191,21 @@ class EspRomProtocol(
             throw IOException("READ_REG error byte=0x${resp.errorByte.toString(16)} (raw=$raw)")
         }
         return resp.value
+    }
+
+    /**
+     * Queries ROM GET_SECURITY_INFO (0x14) and returns the chip_id if supported (S3/C3/C6/H2),
+     * or null when unsupported (e.g., ESP32 classic / ESP32-S2) so caller can fall back to CHIP_DETECT_MAGIC_REG.
+     */
+    fun getSecurityInfoChipId(): Int? {
+        return try {
+            sendCommand(CMD_GET_SECURITY_INFO, ByteArray(0), 0)
+            val resp = readResponse(CMD_GET_SECURITY_INFO, 800) ?: return null
+            if (resp.statusByte != 0) return null
+            parseSecurityInfoChipId(resp.payload, statusBytesLength)
+        } catch (_: Exception) {
+            null
+        }
     }
 
     fun writeRegister(address: Long, value: Long, mask: Long = 0xFFFFFFFFL, delayUs: Int = 0) {

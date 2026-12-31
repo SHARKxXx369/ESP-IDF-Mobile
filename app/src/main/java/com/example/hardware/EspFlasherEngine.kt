@@ -80,16 +80,42 @@ class EspFlasherEngine(
         _state.value = _state.value.copy(segments = segments)
     }
 
-    fun applyTargetOffsets(target: EspTarget) {
+    fun applyTargetOffsets(target: EspTarget, appOffsetOverride: Long? = null) {
+        val effectiveAppOffset = appOffsetOverride ?: target.appOffset
         val current = _state.value.segments.map { seg ->
             when (seg.id) {
                 "bootloader" -> seg.copy(offsetHex = "0x${target.bootloaderOffset.toString(16)}")
                 "partitions" -> seg.copy(offsetHex = "0x${target.partitionTableOffset.toString(16)}")
-                "app" -> seg.copy(offsetHex = "0x${target.appOffset.toString(16)}")
+                "app" -> seg.copy(offsetHex = "0x${effectiveAppOffset.toString(16)}")
                 else -> seg
             }
         }
         _state.value = _state.value.copy(segments = current)
+    }
+
+    private data class ChipDetection(
+        val target: EspTarget?,
+        val idSummary: String
+    )
+
+    private fun detectChip(proto: EspRomProtocol): ChipDetection {
+        val chipId = proto.getSecurityInfoChipId()
+        if (chipId != null) {
+            val target = EspTarget.fromChipId(chipId)
+            val idHex = "chip_id=$chipId"
+            if (target != null) {
+                proto.configureForTarget(target)
+                appendLog("GET_SECURITY_INFO $idHex -> ${target.displayName}")
+                return ChipDetection(target, idHex)
+            }
+            appendLog("GET_SECURITY_INFO returned unrecognized $idHex; falling back to CHIP_DETECT_MAGIC_REG.")
+        }
+        val magic = proto.readRegister(EspRomProtocol.CHIP_DETECT_MAGIC_REG)
+        val magicHex = "0x" + magic.toString(16).uppercase().padStart(8, '0')
+        val target = EspTarget.fromMagic(magic)
+        proto.configureForTarget(target)
+        appendLog("CHIP_DETECT_MAGIC_REG = $magicHex -> ${target?.displayName ?: "Unknown ESP32 chip"}")
+        return ChipDetection(target, magicHex)
     }
 
     fun setFlashOptions(baud: Int, mode: String, freq: String, reboot: Boolean) {
@@ -150,8 +176,15 @@ class EspFlasherEngine(
             appendLog("Requesting Android USB permission for ${device.chipLabel}...")
             return@withContext
         }
+        if (!usbSerialManager.usbMutex.tryLock()) {
+            val msg = "USB port is busy with another operation. Please wait."
+            appendLog("ERROR: $msg")
+            _state.value = _state.value.copy(statusError = msg)
+            return@withContext
+        }
+        usbSerialManager.setExclusiveFlashActive(true)
         lastProbeAtMs = System.currentTimeMillis()
-        usbSerialManager.releaseForFlashing()
+        usbSerialManager.releaseForFlashingLocked()
         _state.value = _state.value.copy(isBusy = true, progress = 0f, statusError = null, statusSuccess = null)
         appendLog("Opening ${device.chipLabel} (${device.vidPidHex}) at 115200 baud...")
         val driver = UsbSerialDriver(usbSerialManager.usbManager, device.rawDevice, device.driverType)
@@ -166,12 +199,10 @@ class EspFlasherEngine(
                 throw IllegalStateException("No ROM SYNC response. Hold BOOT, tap RESET, then retry.")
             }
             appendLog("Connected to Espressif ROM bootloader.")
-            val magic = proto.readRegister(EspRomProtocol.CHIP_DETECT_MAGIC_REG)
-            val magicHex = "0x" + magic.toString(16).uppercase().padStart(8, '0')
-            val target = EspTarget.fromMagic(magic)
-            proto.configureForTarget(target)
+            val detection = detectChip(proto)
+            val target = detection.target
+            val magicHex = detection.idSummary
             val label = target?.displayName ?: "Unknown ESP32 chip"
-            appendLog("CHIP_DETECT_MAGIC_REG = $magicHex -> $label")
 
             var flashIdHex: String? = null
             var detectedFlashMb: Int? = null
@@ -194,7 +225,7 @@ class EspFlasherEngine(
                 runCatching {
                     proto.flashEnd(reboot = true)
                     driver.pulseReset()
-                    appendLog("Auto-probe complete; returning board to running firmware.")
+                    appendLog("Probe complete; returning board to running firmware.")
                 }
             }
 
@@ -212,6 +243,8 @@ class EspFlasherEngine(
             _state.value = _state.value.copy(statusError = e.message ?: "Probe failed")
         } finally {
             driver.close()
+            usbSerialManager.setExclusiveFlashActive(false)
+            usbSerialManager.usbMutex.unlock()
             _state.value = _state.value.copy(isBusy = false)
         }
     }
@@ -231,7 +264,14 @@ class EspFlasherEngine(
             return@withContext
         }
 
-        usbSerialManager.releaseForFlashing()
+        if (!usbSerialManager.usbMutex.tryLock()) {
+            val msg = "USB port is busy with another flash or probe operation. Please wait."
+            appendLog("ERROR: $msg")
+            _state.value = _state.value.copy(statusError = msg)
+            return@withContext
+        }
+        usbSerialManager.setExclusiveFlashActive(true)
+        usbSerialManager.releaseForFlashingLocked()
         _state.value = _state.value.copy(
             isBusy = true,
             progress = 0.02f,
@@ -262,20 +302,19 @@ class EspFlasherEngine(
                 throw IllegalStateException("SYNC failed. Hold BOOT, tap EN/RESET, then retry.")
             }
 
-            val magic = proto.readRegister(EspRomProtocol.CHIP_DETECT_MAGIC_REG)
-            val detected = EspTarget.fromMagic(magic)
-            proto.configureForTarget(detected)
-            appendLog("Detected target: ${detected?.displayName ?: "0x${magic.toString(16)}"}")
+            val detection = detectChip(proto)
+            val detected = detection.target
+            appendLog("Detected target: ${detected?.displayName ?: detection.idSummary}")
             _state.value = _state.value.copy(
                 detectedTarget = detected,
-                detectedMagicHex = "0x${magic.toString(16).uppercase().padStart(8, '0')}"
+                detectedMagicHex = detection.idSummary
             )
 
             val expectedChip = _state.value.expectedChipId?.trim()?.takeIf { it.isNotEmpty() }
             if (expectedChip != null && !FlasherArgsParser.matchesChip(expectedChip, detected)) {
                 throw IllegalStateException(
                     "Chip mismatch: flasher_args.json expects '$expectedChip', " +
-                        "but connected device is ${detected?.displayName ?: "unknown (0x${magic.toString(16)})"}. Flashing blocked."
+                        "but connected device is ${detected?.displayName ?: "unknown (${detection.idSummary})"}. Flashing blocked."
                 )
             }
             if (expectedChip != null && detected != null) {
@@ -394,6 +433,8 @@ class EspFlasherEngine(
             _state.value = _state.value.copy(statusError = e.message ?: "Flashing failed.")
         } finally {
             driver.close()
+            usbSerialManager.setExclusiveFlashActive(false)
+            usbSerialManager.usbMutex.unlock()
             _state.value = _state.value.copy(isBusy = false)
         }
     }

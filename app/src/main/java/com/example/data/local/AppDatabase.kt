@@ -8,7 +8,7 @@ import androidx.room.RoomDatabase
 @Database(
     entities = [EspProjectEntity::class, ProjectFileEntity::class],
     version = 1,
-    exportSchema = false
+    exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
     abstract fun espIdfDao(): EspIdfDao
@@ -23,8 +23,7 @@ abstract class AppDatabase : RoomDatabase() {
                     context.applicationContext,
                     AppDatabase::class.java,
                     "idf_studio.db"
-                ).fallbackToDestructiveMigration(dropAllTables = true)
-                    .build()
+                ).build()
                     .also { INSTANCE = it }
             }
         }

@@ -7,6 +7,7 @@ import com.example.domain.EspTarget
 import com.example.domain.ImportedZipProject
 import com.example.domain.ProjectTemplateType
 import com.example.domain.ProjectTemplates
+import com.example.domain.SdkConfigParser
 import kotlinx.coroutines.flow.Flow
 
 class ProjectRepository(private val dao: EspIdfDao) {
@@ -28,6 +29,33 @@ class ProjectRepository(private val dao: EspIdfDao) {
             ledGpio = profile.ledGpio,
             ledType = profile.ledType
         )
+    }
+
+    /**
+     * Migrates any legacy project containing `sdkconfig` (which overrides `sdkconfig.defaults` in ESP-IDF)
+     * by converting its entries to Kconfig choice bools in `sdkconfig.defaults` and deleting `sdkconfig`.
+     * Returns the number of migrated projects.
+     */
+    suspend fun migrateLegacySdkConfigIfNeeded(): Int {
+        var migratedCount = 0
+        val allProjects = dao.getAllProjects()
+        allProjects.forEach { project ->
+            val files = dao.getFilesForProject(project.id)
+            val legacy = files.firstOrNull { it.relativePath == "sdkconfig" } ?: return@forEach
+            val defaults = files.firstOrNull { it.relativePath == "sdkconfig.defaults" }
+            if (defaults == null) {
+                val migrated = SdkConfigParser.migrateLegacySdkConfig(legacy.content)
+                saveFileByPath(project.id, "sdkconfig.defaults", migrated)
+                val parsedFlashMb = SdkConfigParser.readFlashSizeMb(migrated)
+                if (parsedFlashMb != null && parsedFlashMb != project.flashSizeMb) {
+                    updateProject(project.copy(flashSizeMb = parsedFlashMb))
+                }
+            }
+            dao.deleteFileById(legacy.id)
+            dao.touchProject(project.id)
+            migratedCount++
+        }
+        return migratedCount
     }
 
     suspend fun createProject(
@@ -85,6 +113,20 @@ class ProjectRepository(private val dao: EspIdfDao) {
         val now = System.currentTimeMillis()
         dao.upsertFile(file.copy(content = newContent, updatedAt = now))
         dao.touchProject(file.projectId, now)
+    }
+
+    suspend fun saveFileById(fileId: Long, projectId: Long, relativePath: String, newContent: String) {
+        val now = System.currentTimeMillis()
+        dao.upsertFile(
+            ProjectFileEntity(
+                id = fileId,
+                projectId = projectId,
+                relativePath = relativePath,
+                content = newContent,
+                updatedAt = now
+            )
+        )
+        dao.touchProject(projectId, now)
     }
 
     suspend fun saveFileByPath(projectId: Long, relativePath: String, content: String) {

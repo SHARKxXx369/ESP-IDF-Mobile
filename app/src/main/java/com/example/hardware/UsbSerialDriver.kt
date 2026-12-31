@@ -27,12 +27,54 @@ class UsbSerialDriver(
     private var dtr = false
     private var rts = false
 
+    companion object {
+        private val FTDI_FRAC_CODE = intArrayOf(0, 3, 2, 4, 1, 5, 6, 7)
+
+        /**
+         * Strips the 2 modem status bytes prepended by FTDI chips at every USB packet boundary.
+         * Returns the number of payload bytes written back into [data].
+         */
+        fun stripFtdiStatusBytes(data: ByteArray, length: Int, maxPacketSize: Int = 64): Int {
+            val pktSize = if (maxPacketSize > 2) maxPacketSize else 64
+            val clampedLen = length.coerceIn(0, data.size)
+            var srcOffset = 0
+            var dstOffset = 0
+            while (srcOffset < clampedLen) {
+                val pktLen = minOf(pktSize, clampedLen - srcOffset)
+                if (pktLen > 2) {
+                    val payloadLen = pktLen - 2
+                    System.arraycopy(data, srcOffset + 2, data, dstOffset, payloadLen)
+                    dstOffset += payloadLen
+                }
+                srcOffset += pktLen
+            }
+            return dstOffset
+        }
+
+        /**
+         * Computes FTDI fractional baud rate divisor (wValue, wIndex) per AN232B-05 / ftdi_sio.
+         * Uses 3 MHz base clock with 8x fractional oversampling (24 MHz effective).
+         */
+        fun ftdiBaudDivisor(baudRate: Int): Pair<Int, Int> {
+            val safeBaud = baudRate.coerceAtLeast(1)
+            if (safeBaud >= 3_000_000) return 0 to 0
+            val divisorEighths = ((24_000_000L + safeBaud / 2) / safeBaud).toInt()
+            val intPart = divisorEighths ushr 3
+            val fracPart = divisorEighths and 0x07
+            if (intPart == 0) return 0 to 0
+            val encoded = (intPart and 0x3FFF) or ((FTDI_FRAC_CODE[fracPart] and 0x07) shl 14)
+            val wValue = encoded and 0xFFFF
+            val wIndex = (encoded ushr 16) and 0x01
+            return wValue to wIndex
+        }
+    }
+
     val isOpen: Boolean get() = connection != null
 
     val isEspUsbSerialJtag: Boolean
         get() = device.vendorId == UsbBridgeDatabase.VID_ESPRESSIF && device.productId == 0x1001
 
-    fun open(baudRate: Int) {
+    fun open(baudRate: Int, touchControlLines: Boolean = true) {
         val conn = usbManager.openDevice(device)
             ?: throw IOException("Failed to open USB device (permission denied or disconnected).")
         connection = conn
@@ -41,7 +83,9 @@ class UsbSerialDriver(
             findAndClaimInterfaces(conn)
             initBridge(conn, baudRate)
             setBaudRate(baudRate)
-            setControlLines(dtr = false, rts = false)
+            if (touchControlLines) {
+                setControlLines(dtr = false, rts = false)
+            }
         } catch (t: Throwable) {
             close()
             throw t
@@ -157,8 +201,8 @@ class UsbSerialDriver(
             }
             UsbDriverType.CH34X -> setCh34xBaud(conn, baudRate)
             UsbDriverType.FTDI -> {
-                val divisor = (3000000L / baudRate.coerceAtLeast(1)).toInt().coerceIn(1, 0xFFFF)
-                conn.controlTransfer(0x40, 0x03, divisor, 0, null, 0, 1000)
+                val (wValue, wIndex) = ftdiBaudDivisor(baudRate)
+                conn.controlTransfer(0x40, 0x03, wValue, wIndex, null, 0, 1000)
             }
             UsbDriverType.PL2303 -> {
                 val data = byteArrayOf(
@@ -225,12 +269,9 @@ class UsbSerialDriver(
         val ep = readEndpoint ?: return -1
         val n = conn.bulkTransfer(ep, buffer, buffer.size, timeoutMs)
         if (n <= 0) return 0
-        // FTDI prepends 2 modem status bytes to every USB packet
+        // FTDI prepends 2 modem status bytes to every USB packet boundary
         return if (driverType == UsbDriverType.FTDI) {
-            if (n <= 2) 0 else {
-                System.arraycopy(buffer, 2, buffer, 0, n - 2)
-                n - 2
-            }
+            stripFtdiStatusBytes(buffer, n, ep.maxPacketSize.coerceAtLeast(64))
         } else {
             n
         }

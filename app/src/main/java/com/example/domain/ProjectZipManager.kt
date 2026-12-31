@@ -13,10 +13,19 @@ data class ImportedZipProject(
     val name: String,
     val target: EspTarget,
     val flashSizeMb: Int,
-    val files: Map<String, String>
+    val files: Map<String, String>,
+    val skippedFiles: List<String> = emptyList()
 )
 
 object ProjectZipManager {
+
+    private val excludedDirectories = setOf("build", "managed_components")
+
+    fun isExcludedDirectoryPath(path: String): Boolean {
+        val segments = path.replace('\\', '/').trim('/').split('/')
+        return segments.dropLast(1).any { it.lowercase() in excludedDirectories } ||
+            (segments.size == 1 && segments.first().lowercase() in excludedDirectories)
+    }
 
     suspend fun exportProjectToZip(
         resolver: ContentResolver,
@@ -48,6 +57,7 @@ object ProjectZipManager {
     ): Result<ImportedZipProject> = withContext(Dispatchers.IO) {
         runCatching {
             val rawEntries = linkedMapOf<String, String>()
+            val skippedFiles = mutableListOf<String>()
             resolver.openInputStream(sourceUri)?.use { input ->
                 ZipInputStream(input).use { zis ->
                     var entry = zis.nextEntry
@@ -55,20 +65,24 @@ object ProjectZipManager {
                     val maxTotalBytes = 10L * 1024L * 1024L
                     while (entry != null) {
                         val name = entry.name.replace('\\', '/')
-                        val isSafe = !entry.isDirectory &&
-                            !name.contains("..") &&
-                            !name.startsWith("/") &&
-                            isSupportedTextFile(name)
-                        if (isSafe && totalBytes < maxTotalBytes) {
-                            val buffer = ByteArrayOutputStream()
-                            val chunk = ByteArray(4096)
-                            var read: Int
-                            while (zis.read(chunk).also { read = it } != -1) {
-                                totalBytes += read
-                                if (totalBytes > maxTotalBytes) break
-                                buffer.write(chunk, 0, read)
+                        if (!entry.isDirectory) {
+                            if (isExcludedDirectoryPath(name)) {
+                                skippedFiles.add(name)
+                            } else if (!name.contains("..") &&
+                                !name.startsWith("/") &&
+                                isSupportedTextFile(name) &&
+                                totalBytes < maxTotalBytes
+                            ) {
+                                val buffer = ByteArrayOutputStream()
+                                val chunk = ByteArray(4096)
+                                var read: Int
+                                while (zis.read(chunk).also { read = it } != -1) {
+                                    totalBytes += read
+                                    if (totalBytes > maxTotalBytes) break
+                                    buffer.write(chunk, 0, read)
+                                }
+                                rawEntries[name] = buffer.toString(Charsets.UTF_8.name())
                             }
-                            rawEntries[name] = buffer.toString(Charsets.UTF_8.name())
                         }
                         zis.closeEntry()
                         entry = zis.nextEntry
@@ -103,14 +117,14 @@ object ProjectZipManager {
                 ?: normalizedFiles["sdkconfig"].orEmpty()
             val targetId = SdkConfigParser.readString(sdkConfig, "CONFIG_IDF_TARGET") ?: "esp32s3"
             val target = EspTarget.fromId(targetId)
-            val flashStr = SdkConfigParser.readString(sdkConfig, "CONFIG_ESPTOOLPY_FLASHSIZE") ?: ""
-            val flashMb = flashStr.removeSuffix("MB").toIntOrNull() ?: target.defaultFlashMb
+            val flashMb = SdkConfigParser.readFlashSizeMb(sdkConfig) ?: target.defaultFlashMb
 
             ImportedZipProject(
                 name = ProjectTemplates.sanitizeProjectName(projectName),
                 target = target,
                 flashSizeMb = flashMb,
-                files = normalizedFiles
+                files = normalizedFiles,
+                skippedFiles = skippedFiles.map { it.removePrefix(stripPrefix).trimStart('/') }
             )
         }
     }

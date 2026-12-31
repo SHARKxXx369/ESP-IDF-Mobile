@@ -91,18 +91,28 @@ class Phase1DomainTest {
         assertFalse(defaults!!.contains("CONFIG_IDF_CMAKE"))
         assertFalse(defaults.contains("CONFIG_IDF_TARGET_ARCH_"))
         assertTrue(defaults.contains("CONFIG_PARTITION_TABLE_CUSTOM=y"))
-        assertTrue(defaults.contains("CONFIG_ESPTOOLPY_FLASHSIZE=\"4MB\""))
+        assertTrue(defaults.contains("CONFIG_ESPTOOLPY_FLASHSIZE_4MB=y"))
+        assertTrue(defaults.contains("# CONFIG_ESPTOOLPY_FLASHSIZE_8MB is not set"))
+        assertTrue(defaults.contains("CONFIG_ESPTOOLPY_FLASHMODE_DIO=y"))
+        assertTrue(defaults.contains("CONFIG_LOG_DEFAULT_LEVEL_INFO=y"))
+        assertFalse(defaults.contains("CONFIG_ESPTOOLPY_FLASHSIZE=\"4MB\""))
+        assertFalse(defaults.contains("CONFIG_ESPTOOLPY_FLASHMODE=\"dio\""))
+        assertFalse(defaults.contains("CONFIG_ESPTOOLPY_FLASHFREQ"))
+        assertFalse(defaults.contains("CONFIG_ESPTOOLPY_MONITOR_BAUD"))
 
         val mixedConfig = """
             CONFIG_IDF_TARGET="esp32s3"
             CONFIG_IDF_TARGET_ARCH_XTENSA=y
             CONFIG_IDF_CMAKE=y
             CONFIG_SOC_WIFI_SUPPORTED=y
+            CONFIG_ESPTOOLPY_FLASHSIZE_4MB=y
+            # CONFIG_ESPTOOLPY_FLASHSIZE_8MB is not set
             CONFIG_ESPTOOLPY_FLASHSIZE="4MB"
         """.trimIndent()
         val visibleKeys = SdkConfigParser.parse(mixedConfig).map { it.key }
         assertTrue("CONFIG_IDF_TARGET" in visibleKeys)
-        assertTrue("CONFIG_ESPTOOLPY_FLASHSIZE" in visibleKeys)
+        assertTrue("CONFIG_ESPTOOLPY_FLASHSIZE_4MB" in visibleKeys)
+        assertFalse("CONFIG_ESPTOOLPY_FLASHSIZE" in visibleKeys)
         assertFalse("CONFIG_IDF_CMAKE" in visibleKeys)
         assertFalse("CONFIG_IDF_TARGET_ARCH_XTENSA" in visibleKeys)
         assertFalse("CONFIG_SOC_WIFI_SUPPORTED" in visibleKeys)

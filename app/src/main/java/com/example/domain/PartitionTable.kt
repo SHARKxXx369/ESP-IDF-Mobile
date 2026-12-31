@@ -93,6 +93,16 @@ object PartitionTable {
         return parseCsv(defaultCsv(flashSizeMb))
     }
 
+    fun isDefaultCsv(csv: String, flashSizeMb: Int): Boolean {
+        val current = parseCsv(csv).map { listOf(it.name, it.type, it.subType, it.offset.toString(), it.size.toString(), it.flags) }
+        if (current.isEmpty()) return true
+        val expected = parseCsv(defaultCsv(flashSizeMb)).map { listOf(it.name, it.type, it.subType, it.offset.toString(), it.size.toString(), it.flags) }
+        return current == expected
+    }
+
+    fun firstAppOffset(csv: String): Long? =
+        parseCsv(csv).firstOrNull { it.type == "app" }?.offset
+
     fun parseCsv(csv: String): List<PartitionEntry> {
         val entries = mutableListOf<PartitionEntry>()
         var cursor = PARTITION_TABLE_END

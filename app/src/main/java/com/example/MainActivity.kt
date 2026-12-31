@@ -34,15 +34,20 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -132,10 +137,38 @@ private fun IdfStudioAppShell(
     val monitorBaud by viewModel.monitorBaudRate.collectAsStateWithLifecycle()
     val serialLogs by viewModel.serialLogs.collectAsStateWithLifecycle()
     val usbStatus by viewModel.usbStatusMessage.collectAsStateWithLifecycle()
+    val isUsbExclusiveBusy by viewModel.usbManager.isExclusiveFlashActive.collectAsStateWithLifecycle()
     val flasherState by viewModel.flasherState.collectAsStateWithLifecycle()
     val snackbarMessage by viewModel.snackbarMessage.collectAsStateWithLifecycle()
     val openMonitorEvent by viewModel.openMonitorEvent.collectAsStateWithLifecycle()
     val detectedFlashMb by viewModel.lastDetectedFlashMb.collectAsStateWithLifecycle()
+    val pendingPartitionResize by viewModel.pendingPartitionResize.collectAsStateWithLifecycle()
+
+    // Keep screen on while flashing or probing over USB
+    val view = LocalView.current
+    DisposableEffect(flasherState.isBusy) {
+        val previous = view.keepScreenOn
+        if (flasherState.isBusy) {
+            view.keepScreenOn = true
+        }
+        onDispose {
+            view.keepScreenOn = previous
+        }
+    }
+
+    // Autosave dirty editor draft when app moves to background
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_PAUSE || event == Lifecycle.Event.ON_STOP) {
+                viewModel.autosaveOnBackground()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
+    }
 
     val snackbarHostState = remember { SnackbarHostState() }
     LaunchedEffect(snackbarMessage) {
@@ -252,6 +285,7 @@ private fun IdfStudioAppShell(
                             activeProject = activeProject,
                             files = activeFiles,
                             editorState = editorState,
+                            pendingPartitionResize = pendingPartitionResize,
                             onOpenFile = viewModel::openFile,
                             onDraftChange = viewModel::updateDraft,
                             onInsertSnippet = viewModel::insertSnippet,
@@ -263,7 +297,9 @@ private fun IdfStudioAppShell(
                             onDeleteFile = viewModel::deleteActiveFile,
                             onUpdateSdkConfig = viewModel::updateSdkConfigEntry,
                             onSavePartitions = viewModel::savePartitions,
-                            onChangeFlashSize = viewModel::setProjectFlashSize
+                            onChangeFlashSize = viewModel::setProjectFlashSize,
+                            onConfirmPartitionResize = viewModel::confirmPartitionResize,
+                            onDismissPartitionResize = viewModel::dismissPartitionResize
                         )
                     }
 
@@ -274,8 +310,9 @@ private fun IdfStudioAppShell(
                             baudRate = monitorBaud,
                             logs = serialLogs,
                             statusMessage = usbStatus,
+                            isUsbExclusiveBusy = isUsbExclusiveBusy,
                             onRefreshUsb = viewModel.usbManager::refreshDevices,
-                            onConnect = viewModel.usbManager::connect,
+                            onConnect = { dev, baud -> viewModel.usbManager.connect(dev, baud) },
                             onDisconnect = { viewModel.usbManager.disconnect() },
                             onChangeBaud = viewModel.usbManager::changeBaudRate,
                             onPulseReset = viewModel.usbManager::pulseReset,

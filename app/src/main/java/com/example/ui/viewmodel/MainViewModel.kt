@@ -32,6 +32,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 enum class AppDestination(val route: String) {
@@ -54,6 +55,13 @@ data class EditorState(
     val isDirty: Boolean get() = draftContent != savedContent
 }
 
+data class PendingPartitionResize(
+    val projectId: Long,
+    val newFlashSizeMb: Int,
+    val currentCsv: String,
+    val proposedCsv: String
+)
+
 class MainViewModel(private val container: AppContainer) : ViewModel() {
 
     private val repo = container.projectRepository
@@ -74,8 +82,10 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
     )
     val lastDetectedFlashMb: StateFlow<Int?> = _lastDetectedFlashMb.asStateFlow()
 
+    private val _pendingPartitionResize = MutableStateFlow<PendingPartitionResize?>(null)
+    val pendingPartitionResize: StateFlow<PendingPartitionResize?> = _pendingPartitionResize.asStateFlow()
+
     @Volatile private var reconnectingAfterFlash: Boolean = false
-    @Volatile private var reconnectingAfterProbe: Boolean = false
 
     val projects: StateFlow<List<EspProjectEntity>> = repo.projects
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
@@ -114,6 +124,10 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
     init {
         viewModelScope.launch {
             repo.ensureInitialStarterProject()
+            val migrated = repo.migrateLegacySdkConfigIfNeeded()
+            if (migrated > 0) {
+                emitMessage("Migrated $migrated legacy project(s) from sdkconfig to sdkconfig.defaults")
+            }
         }
         flasher.onFlashSizeDetected = { mb ->
             _lastDetectedFlashMb.value = mb
@@ -123,13 +137,13 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
             reconnectingAfterFlash = rebooted
             _openMonitorEvent.value = System.currentTimeMillis()
             viewModelScope.launch {
-                // If board doesn't re-enumerate (or hard reset was off), connect Monitor cleanly
+                // If board doesn't re-enumerate (or hard reset was off), connect Monitor without touching DTR/RTS
                 delay(if (rebooted) 1100L else 350L)
                 if (usbManager.connectedDevice.value == null && !flasher.state.value.isBusy) {
-                    val dev = usbManager.devices.value.firstOrNull { it.hasPermission && it.driverType != com.example.hardware.UsbDriverType.UNKNOWN }
+                    val dev = usbManager.devices.value.firstOrNull { it.hasPermission && it.isKnownBridge }
                     if (dev != null) {
                         reconnectingAfterFlash = false
-                        usbManager.connect(dev)
+                        usbManager.connect(dev, touchControlLines = false)
                     }
                 }
             }
@@ -162,34 +176,36 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
                         savedContent = match.content
                     )
                 }
+                // Keep manual flasher app offset synced with active project's partitions.csv
+                if (flasher.state.value.importedFolderName == null) {
+                    val proj = activeProject.value
+                    if (proj != null) {
+                        val csv = files.firstOrNull { it.relativePath == "partitions.csv" }?.content.orEmpty()
+                        val appOff = PartitionTable.firstAppOffset(csv)
+                        flasher.applyTargetOffsets(EspTarget.fromId(proj.targetId), appOff)
+                    }
+                }
             }
         }
     }
 
+    /**
+     * Safe attach handler: NEVER resets or probes the board automatically (it may be driving motors).
+     * Opens the serial monitor ONLY for known bridges and WITHOUT toggling DTR/RTS lines.
+     */
     private suspend fun handleAutoDeviceReady(device: AttachedUsbDevice) {
-        if (flasher.state.value.isBusy) return
-        if (reconnectingAfterFlash || reconnectingAfterProbe || usbManager.shouldReconnectAfterDetach) {
+        if (!device.isKnownBridge) return
+        if (flasher.state.value.isBusy || usbManager.isExclusiveFlashActive.value) return
+        if (reconnectingAfterFlash || usbManager.shouldReconnectAfterDetach) {
             reconnectingAfterFlash = false
-            reconnectingAfterProbe = false
             usbManager.clearReconnectFlag()
             delay(500L)
-            if (!flasher.state.value.isBusy && usbManager.connectedDevice.value == null) {
-                usbManager.connect(device)
-            }
-            return
         }
-        val now = System.currentTimeMillis()
-        if (now - flasher.lastProbeAtMs > 15_000L) {
-            reconnectingAfterProbe = true
-            flasher.probeChip(device, resetAfterProbe = true)
-            delay(900L)
-            if (reconnectingAfterProbe && usbManager.connectedDevice.value == null && !flasher.state.value.isBusy) {
-                reconnectingAfterProbe = false
-                val latest = usbManager.devices.value.firstOrNull { it.hasPermission && it.driverType != com.example.hardware.UsbDriverType.UNKNOWN }
-                if (latest != null) usbManager.connect(latest)
-            }
-        } else if (usbManager.connectedDevice.value == null) {
-            usbManager.connect(device)
+        if (!flasher.state.value.isBusy &&
+            !usbManager.isExclusiveFlashActive.value &&
+            usbManager.connectedDevice.value == null
+        ) {
+            usbManager.connect(device, touchControlLines = false)
         }
     }
 
@@ -233,8 +249,11 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     fun selectProject(project: EspProjectEntity) {
+        autosaveDirtyDraft()
         _activeProjectId.value = project.id
-        flasher.applyTargetOffsets(EspTarget.fromId(project.targetId))
+        if (flasher.state.value.importedFolderName == null) {
+            flasher.applyTargetOffsets(EspTarget.fromId(project.targetId))
+        }
     }
 
     fun createProject(
@@ -245,6 +264,7 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
         ledGpio: Int = BoardProfile.defaultFor(target).ledGpio,
         ledType: LedType = BoardProfile.defaultFor(target).ledType
     ) {
+        autosaveDirtyDraft()
         viewModelScope.launch {
             val id = repo.createProject(
                 name = name,
@@ -255,7 +275,9 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
                 ledType = ledType
             )
             _activeProjectId.value = id
-            flasher.applyTargetOffsets(target)
+            if (flasher.state.value.importedFolderName == null) {
+                flasher.applyTargetOffsets(target)
+            }
             emitMessage("Created ${name.trim().ifBlank { template.defaultName }} for ${target.displayName} (${flashSizeMb} MB)")
         }
     }
@@ -281,12 +303,16 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     fun importProjectZip(resolver: ContentResolver, sourceUri: Uri) {
+        autosaveDirtyDraft()
         viewModelScope.launch {
             val result = ProjectZipManager.importProjectFromZip(resolver, sourceUri)
             result.onSuccess { imported ->
                 val id = repo.importProject(imported)
                 _activeProjectId.value = id
-                emitMessage("Imported ${imported.name} (${imported.files.size} files)")
+                val skippedSuffix = if (imported.skippedFiles.isNotEmpty()) {
+                    " • skipped ${imported.skippedFiles.size} file(s) in build/managed_components"
+                } else ""
+                emitMessage("Imported ${imported.name} (${imported.files.size} files)$skippedSuffix")
             }.onFailure { err ->
                 emitMessage("Import failed: ${err.message}")
             }
@@ -294,7 +320,30 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     // --- Code Editor ---
+    private fun autosaveDirtyDraft() {
+        val cur = _editorState.value
+        if (!cur.isDirty) return
+        val fileId = cur.selectedFileId ?: return
+        val projectId = activeProject.value?.id ?: return
+        val path = cur.selectedFilePath
+        val contentToSave = cur.draftContent
+        // Snapshot saved content optimistically for the active file before switching
+        _editorState.update { state ->
+            if (state.selectedFileId == fileId) state.copy(savedContent = contentToSave) else state
+        }
+        viewModelScope.launch {
+            repo.saveFileById(fileId, projectId, path, contentToSave)
+        }
+    }
+
+    fun autosaveOnBackground() {
+        autosaveDirtyDraft()
+    }
+
     fun openFile(file: ProjectFileEntity) {
+        if (_editorState.value.selectedFileId != file.id) {
+            autosaveDirtyDraft()
+        }
         _editorState.value = EditorState(
             selectedFileId = file.id,
             selectedFilePath = file.relativePath,
@@ -349,10 +398,16 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
 
     fun saveActiveFile() {
         val cur = _editorState.value
-        val file = activeProjectFiles.value.firstOrNull { it.id == cur.selectedFileId } ?: return
+        val fileId = cur.selectedFileId ?: return
+        val file = activeProjectFiles.value.firstOrNull { it.id == fileId } ?: return
+        val contentToSave = cur.draftContent
         viewModelScope.launch {
-            repo.saveFile(file, cur.draftContent)
-            _editorState.value = cur.copy(savedContent = cur.draftContent)
+            repo.saveFile(file, contentToSave)
+            _editorState.update { state ->
+                if (state.selectedFileId == fileId) {
+                    state.copy(savedContent = contentToSave)
+                } else state
+            }
             emitMessage("Saved ${file.relativePath}")
         }
     }
@@ -397,16 +452,15 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
             repo.saveFileByPath(project.id, "sdkconfig.defaults", updated)
             if (key == "CONFIG_IDF_TARGET" && value is SdkConfigValue.StringVal) {
                 repo.updateProject(project.copy(targetId = value.value))
-                flasher.applyTargetOffsets(EspTarget.fromId(value.value))
-            } else if (key == "CONFIG_ESPTOOLPY_FLASHSIZE" && value is SdkConfigValue.StringVal) {
-                val mb = value.value.removeSuffix("MB").toIntOrNull()
-                if (mb != null) {
-                    repo.updateProject(project.copy(flashSizeMb = mb))
-                    recomputePartitionsForProject(project.id, mb)
+                if (flasher.state.value.importedFolderName == null) {
+                    val csv = activeProjectFiles.value.firstOrNull { it.relativePath == "partitions.csv" }?.content.orEmpty()
+                    flasher.applyTargetOffsets(EspTarget.fromId(value.value), PartitionTable.firstAppOffset(csv))
                 }
-            } else if (key == "CONFIG_ESPTOOLPY_MONITOR_BAUD" && value is SdkConfigValue.IntVal) {
-                repo.updateProject(project.copy(baudRate = value.value.toInt()))
-                usbManager.changeBaudRate(value.value.toInt())
+            } else if (key.startsWith("CONFIG_ESPTOOLPY_FLASHSIZE_") && value is SdkConfigValue.BoolVal && value.enabled) {
+                val mb = key.removePrefix("CONFIG_ESPTOOLPY_FLASHSIZE_").removeSuffix("MB").toIntOrNull()
+                if (mb != null && mb != project.flashSizeMb) {
+                    requestProjectFlashSizeChange(project, mb, updatedSdk = updated)
+                }
             }
         }
     }
@@ -423,33 +477,100 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
             cfg = SdkConfigParser.updateEntry(cfg, "CONFIG_PARTITION_TABLE_CUSTOM_FILENAME", SdkConfigValue.StringVal("partitions.csv"))
             cfg = SdkConfigParser.updateEntry(cfg, "CONFIG_PARTITION_TABLE_OFFSET", SdkConfigValue.IntVal(0x8000L, isHex = true))
             repo.saveFileByPath(project.id, "sdkconfig.defaults", cfg)
+            if (flasher.state.value.importedFolderName == null) {
+                flasher.applyTargetOffsets(EspTarget.fromId(project.targetId), PartitionTable.firstAppOffset(csv))
+            }
         }
     }
 
     fun setProjectFlashSize(flashSizeMb: Int) {
         val project = activeProject.value ?: return
+        requestProjectFlashSizeChange(project, flashSizeMb, updatedSdk = null)
+    }
+
+    private fun requestProjectFlashSizeChange(
+        project: EspProjectEntity,
+        flashSizeMb: Int,
+        updatedSdk: String?
+    ) {
         val detectedMb = _lastDetectedFlashMb.value
         if (detectedMb != null && flashSizeMb > detectedMb) {
             emitMessage("Warning: ${flashSizeMb} MB exceeds detected chip flash (${detectedMb} MB). Flash will be blocked.")
         }
-        viewModelScope.launch {
-            repo.updateProject(project.copy(flashSizeMb = flashSizeMb))
-            val currentSdk = currentConfigDefaultsContent()
-            val updatedSdk = SdkConfigParser.updateEntry(
-                currentSdk,
-                "CONFIG_ESPTOOLPY_FLASHSIZE",
-                SdkConfigValue.StringVal("${flashSizeMb}MB")
+        val existingCsv = activeProjectFiles.value.firstOrNull { it.relativePath == "partitions.csv" }?.content.orEmpty()
+        val isCustom = !PartitionTable.isDefaultCsv(existingCsv, project.flashSizeMb)
+        val proposedEntries = PartitionTable.recomputeForFlashSize(
+            PartitionTable.parseCsv(existingCsv),
+            flashSizeMb
+        )
+        val proposedCsv = PartitionTable.toCsv(proposedEntries)
+
+        if (isCustom) {
+            _pendingPartitionResize.value = PendingPartitionResize(
+                projectId = project.id,
+                newFlashSizeMb = flashSizeMb,
+                currentCsv = existingCsv,
+                proposedCsv = proposedCsv
             )
-            repo.saveFileByPath(project.id, "sdkconfig.defaults", updatedSdk)
-            recomputePartitionsForProject(project.id, flashSizeMb)
+            return
+        }
+
+        viewModelScope.launch {
+            applyFlashSizeUpdate(project, flashSizeMb, updatedSdk, newPartitionsCsv = proposedCsv)
         }
     }
 
-    private suspend fun recomputePartitionsForProject(projectId: Long, flashSizeMb: Int) {
-        val existingCsv = activeProjectFiles.value.firstOrNull { it.relativePath == "partitions.csv" }?.content.orEmpty()
-        val existingEntries = PartitionTable.parseCsv(existingCsv)
-        val recomputed = PartitionTable.recomputeForFlashSize(existingEntries, flashSizeMb)
-        repo.saveFileByPath(projectId, "partitions.csv", PartitionTable.toCsv(recomputed))
+    fun confirmPartitionResize(replaceTable: Boolean) {
+        val pending = _pendingPartitionResize.value ?: return
+        _pendingPartitionResize.value = null
+        val project = projects.value.firstOrNull { it.id == pending.projectId } ?: return
+        viewModelScope.launch {
+            applyFlashSizeUpdate(
+                project = project,
+                flashSizeMb = pending.newFlashSizeMb,
+                precomputedSdk = null,
+                newPartitionsCsv = if (replaceTable) pending.proposedCsv else null
+            )
+            emitMessage(
+                if (replaceTable) "Updated flash size to ${pending.newFlashSizeMb} MB and replaced partitions.csv"
+                else "Updated flash size to ${pending.newFlashSizeMb} MB (kept custom partitions.csv)"
+            )
+        }
+    }
+
+    fun dismissPartitionResize() {
+        val pending = _pendingPartitionResize.value ?: return
+        _pendingPartitionResize.value = null
+        // Revert sdkconfig.defaults choice if user triggered via sdkconfig tab
+        val project = projects.value.firstOrNull { it.id == pending.projectId } ?: return
+        viewModelScope.launch {
+            val currentSdk = currentConfigDefaultsContent()
+            val reverted = SdkConfigParser.setFlashSizeChoice(currentSdk, project.flashSizeMb)
+            if (reverted != currentSdk) {
+                repo.saveFileByPath(project.id, "sdkconfig.defaults", reverted)
+            }
+        }
+    }
+
+    private suspend fun applyFlashSizeUpdate(
+        project: EspProjectEntity,
+        flashSizeMb: Int,
+        precomputedSdk: String?,
+        newPartitionsCsv: String?
+    ) {
+        repo.updateProject(project.copy(flashSizeMb = flashSizeMb))
+        val sdkBase = precomputedSdk ?: currentConfigDefaultsContent()
+        val updatedSdk = SdkConfigParser.setFlashSizeChoice(sdkBase, flashSizeMb)
+        repo.saveFileByPath(project.id, "sdkconfig.defaults", updatedSdk)
+        if (newPartitionsCsv != null) {
+            repo.saveFileByPath(project.id, "partitions.csv", newPartitionsCsv)
+            if (flasher.state.value.importedFolderName == null) {
+                flasher.applyTargetOffsets(
+                    EspTarget.fromId(project.targetId),
+                    PartitionTable.firstAppOffset(newPartitionsCsv)
+                )
+            }
+        }
     }
 
     // --- Export Logs ---

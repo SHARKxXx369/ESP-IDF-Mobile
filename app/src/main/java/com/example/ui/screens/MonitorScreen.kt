@@ -49,10 +49,13 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -77,6 +80,7 @@ fun MonitorScreen(
     baudRate: Int,
     logs: List<SerialLogLine>,
     statusMessage: String?,
+    isUsbExclusiveBusy: Boolean = false,
     onRefreshUsb: () -> Unit,
     onConnect: (AttachedUsbDevice, Int) -> Unit,
     onDisconnect: () -> Unit,
@@ -114,9 +118,29 @@ fun MonitorScreen(
     }
 
     val listState = rememberLazyListState()
+    val coroutineScope = rememberCoroutineScope()
+    var autoScrollEnabled by remember { mutableStateOf(true) }
+
+    val isAtBottom by remember {
+        derivedStateOf {
+            val info = listState.layoutInfo
+            val lastVisible = info.visibleItemsInfo.lastOrNull()?.index ?: return@derivedStateOf true
+            lastVisible >= info.totalItemsCount - 2
+        }
+    }
+
+    // Pause autoscroll when user scrolls up; resume automatically when back at bottom
+    LaunchedEffect(listState.isScrollInProgress, isAtBottom) {
+        if (listState.isScrollInProgress && !isAtBottom) {
+            autoScrollEnabled = false
+        } else if (isAtBottom) {
+            autoScrollEnabled = true
+        }
+    }
+
     val lastVisibleId = filteredLogs.lastOrNull()?.id
-    LaunchedEffect(lastVisibleId, isPaused) {
-        if (!isPaused && filteredLogs.isNotEmpty()) {
+    LaunchedEffect(lastVisibleId, isPaused, autoScrollEnabled) {
+        if (!isPaused && autoScrollEnabled && filteredLogs.isNotEmpty()) {
             listState.animateScrollToItem(filteredLogs.lastIndex)
         }
     }
@@ -229,14 +253,14 @@ fun MonitorScreen(
                         if (connectedDevice == null) {
                             Button(
                                 onClick = { devices.firstOrNull()?.let { onConnect(it, baudRate) } },
-                                enabled = devices.isNotEmpty(),
+                                enabled = devices.isNotEmpty() && !isUsbExclusiveBusy,
                                 modifier = Modifier
                                     .weight(1.2f)
                                     .testTag("monitor_connect_button")
                             ) {
                                 Icon(Icons.Rounded.Link, null, modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text("Connect")
+                                Text(if (isUsbExclusiveBusy) "Busy flashing" else "Connect")
                             }
                         } else {
                             Button(
@@ -366,6 +390,19 @@ fun MonitorScreen(
                                 text = if (hiddenWhilePaused > 0) "PAUSED (+$hiddenWhilePaused)" else "PAUSED",
                                 fontFamily = MonoFontFamily
                             )
+                        }
+                    )
+                } else if (!autoScrollEnabled && filteredLogs.isNotEmpty()) {
+                    FilterChip(
+                        selected = true,
+                        onClick = {
+                            autoScrollEnabled = true
+                            coroutineScope.launch {
+                                listState.animateScrollToItem(filteredLogs.lastIndex)
+                            }
+                        },
+                        label = {
+                            Text("Jump to latest", fontFamily = MonoFontFamily)
                         }
                     )
                 }

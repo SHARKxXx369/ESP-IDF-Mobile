@@ -49,8 +49,28 @@ fun SdkConfigPane(
     var selectedCategory by remember { mutableStateOf<SdkConfigCategory?>(null) }
 
     val entries = remember(sdkConfigContent) { SdkConfigParser.parse(sdkConfigContent) }
-    val filtered = remember(entries, query, selectedCategory) {
-        entries.filter { entry ->
+    val choiceKeysSet = remember {
+        (SdkConfigParser.flashSizeChoiceKeys +
+            SdkConfigParser.flashModeChoiceKeys +
+            SdkConfigParser.logLevelChoiceKeys).toSet()
+    }
+    val nonChoiceEntries = remember(entries) {
+        entries.filterNot { it.key in choiceKeysSet }
+    }
+
+    val currentFlashSizeMb = remember(sdkConfigContent) { SdkConfigParser.readFlashSizeMb(sdkConfigContent) }
+    val currentFlashMode = remember(sdkConfigContent) { SdkConfigParser.readFlashMode(sdkConfigContent) }
+    val currentLogLevel = remember(sdkConfigContent) { SdkConfigParser.readLogLevel(sdkConfigContent) }
+
+    val showFlashSizeChoice = (selectedCategory == null || selectedCategory == SdkConfigCategory.FLASHER) &&
+        (query.isBlank() || "flash size".contains(query, true) || "CONFIG_ESPTOOLPY_FLASHSIZE".contains(query, true))
+    val showFlashModeChoice = (selectedCategory == null || selectedCategory == SdkConfigCategory.FLASHER) &&
+        (query.isBlank() || "flash mode".contains(query, true) || "CONFIG_ESPTOOLPY_FLASHMODE".contains(query, true))
+    val showLogLevelChoice = (selectedCategory == null || selectedCategory == SdkConfigCategory.LOGGING) &&
+        (query.isBlank() || "log level".contains(query, true) || "CONFIG_LOG_DEFAULT_LEVEL".contains(query, true))
+
+    val filtered = remember(nonChoiceEntries, query, selectedCategory) {
+        nonChoiceEntries.filter { entry ->
             val matchCat = selectedCategory == null || entry.category == selectedCategory
             val matchQuery = query.isBlank() ||
                 entry.key.contains(query, ignoreCase = true) ||
@@ -82,10 +102,15 @@ fun SdkConfigPane(
             FilterChip(
                 selected = selectedCategory == null,
                 onClick = { selectedCategory = null },
-                label = { Text("All (${entries.size})") }
+                label = { Text("All") }
             )
             SdkConfigCategory.entries.forEach { cat ->
-                val count = entries.count { it.category == cat }
+                val count = nonChoiceEntries.count { it.category == cat } +
+                    when (cat) {
+                        SdkConfigCategory.FLASHER -> 2
+                        SdkConfigCategory.LOGGING -> 1
+                        else -> 0
+                    }
                 if (count > 0) {
                     FilterChip(
                         selected = selectedCategory == cat,
@@ -101,19 +126,125 @@ fun SdkConfigPane(
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
+            if (showFlashSizeChoice) {
+                item(key = "choice_flash_size") {
+                    ChoiceGroupCard(
+                        title = "Flash Size",
+                        subtitle = "CONFIG_ESPTOOLPY_FLASHSIZE_*MB=y",
+                        options = SdkConfigParser.flashSizeMbOptions.map { "${it}MB" },
+                        selectedOption = currentFlashSizeMb?.let { "${it}MB" } ?: "4MB",
+                        onSelect = { opt ->
+                            onUpdateEntry("CONFIG_ESPTOOLPY_FLASHSIZE_$opt", SdkConfigValue.BoolVal(true))
+                        }
+                    )
+                }
+            }
+            if (showFlashModeChoice) {
+                item(key = "choice_flash_mode") {
+                    ChoiceGroupCard(
+                        title = "Flash Mode",
+                        subtitle = "CONFIG_ESPTOOLPY_FLASHMODE_*=y",
+                        options = SdkConfigParser.flashModeOptions,
+                        selectedOption = currentFlashMode ?: "DIO",
+                        onSelect = { opt ->
+                            onUpdateEntry("CONFIG_ESPTOOLPY_FLASHMODE_$opt", SdkConfigValue.BoolVal(true))
+                        }
+                    )
+                }
+            }
+            if (showLogLevelChoice) {
+                item(key = "choice_log_level") {
+                    ChoiceGroupCard(
+                        title = "Default Log Level",
+                        subtitle = "CONFIG_LOG_DEFAULT_LEVEL_*=y",
+                        options = SdkConfigParser.logLevelOptions,
+                        selectedOption = currentLogLevel ?: "INFO",
+                        onSelect = { opt ->
+                            onUpdateEntry("CONFIG_LOG_DEFAULT_LEVEL_$opt", SdkConfigValue.BoolVal(true))
+                        }
+                    )
+                }
+            }
             items(filtered, key = { it.key }) { entry ->
                 SdkConfigCard(
                     entry = entry,
                     onUpdate = { newValue -> onUpdateEntry(entry.key, newValue) }
                 )
             }
-            if (filtered.isEmpty()) {
+            if (filtered.isEmpty() && !showFlashSizeChoice && !showFlashModeChoice && !showLogLevelChoice) {
                 item {
                     Text(
                         text = "No matching sdkconfig entries.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(24.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ChoiceGroupCard(
+    title: String,
+    subtitle: String,
+    options: List<String>,
+    selectedOption: String,
+    onSelect: (String) -> Unit
+) {
+    Surface(
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        modifier = Modifier
+            .fillMaxWidth()
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, MaterialTheme.shapes.medium)
+    ) {
+        Column(modifier = Modifier.padding(14.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = subtitle,
+                        fontFamily = MonoFontFamily,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.secondary
+                    )
+                }
+                Text(
+                    text = selectedOption,
+                    fontFamily = MonoFontFamily,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+            Spacer(modifier = Modifier.height(10.dp))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                options.forEach { opt ->
+                    FilterChip(
+                        selected = opt.equals(selectedOption, ignoreCase = true),
+                        onClick = { onSelect(opt) },
+                        label = {
+                            Text(
+                                text = opt,
+                                fontFamily = MonoFontFamily,
+                                style = MaterialTheme.typography.labelSmall
+                            )
+                        }
                     )
                 }
             }
