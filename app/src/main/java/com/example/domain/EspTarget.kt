@@ -11,6 +11,7 @@ enum class EspTarget(
     val appOffset: Long,
     val wirelessSummary: String,
     val hasNativeUsb: Boolean,
+    val hasBluetooth: Boolean,
     val defaultFlashMb: Int,
     val chipMagicValues: List<Long>,
     val romSupportsEncryptedFlash: Boolean
@@ -26,6 +27,7 @@ enum class EspTarget(
         appOffset = 0x10000L,
         wirelessSummary = "Wi-Fi 4 + BT/BLE 4.2",
         hasNativeUsb = false,
+        hasBluetooth = true,
         defaultFlashMb = 4,
         chipMagicValues = listOf(0x00F01D83L),
         romSupportsEncryptedFlash = false
@@ -41,6 +43,7 @@ enum class EspTarget(
         appOffset = 0x10000L,
         wirelessSummary = "Wi-Fi 4",
         hasNativeUsb = true,
+        hasBluetooth = false,
         defaultFlashMb = 4,
         chipMagicValues = listOf(0x000007C6L),
         romSupportsEncryptedFlash = true
@@ -56,7 +59,8 @@ enum class EspTarget(
         appOffset = 0x10000L,
         wirelessSummary = "Wi-Fi 4 + BLE 5.0",
         hasNativeUsb = true,
-        defaultFlashMb = 8,
+        hasBluetooth = true,
+        defaultFlashMb = 4,
         chipMagicValues = listOf(0x00000009L),
         romSupportsEncryptedFlash = true
     ),
@@ -71,6 +75,7 @@ enum class EspTarget(
         appOffset = 0x10000L,
         wirelessSummary = "Wi-Fi 4 + BLE 5.0",
         hasNativeUsb = true,
+        hasBluetooth = true,
         defaultFlashMb = 4,
         chipMagicValues = listOf(0x6921506FL, 0x1B31506FL),
         romSupportsEncryptedFlash = true
@@ -86,6 +91,7 @@ enum class EspTarget(
         appOffset = 0x10000L,
         wirelessSummary = "Wi-Fi 6 + BLE 5.3 + 802.15.4",
         hasNativeUsb = true,
+        hasBluetooth = true,
         defaultFlashMb = 4,
         chipMagicValues = listOf(0x2CE0806FL),
         romSupportsEncryptedFlash = true
@@ -101,6 +107,7 @@ enum class EspTarget(
         appOffset = 0x10000L,
         wirelessSummary = "BLE 5.3 + Thread/Zigbee",
         hasNativeUsb = true,
+        hasBluetooth = true,
         defaultFlashMb = 4,
         chipMagicValues = listOf(0xD7B73E80L),
         romSupportsEncryptedFlash = true

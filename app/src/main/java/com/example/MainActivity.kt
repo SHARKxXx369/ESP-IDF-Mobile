@@ -81,6 +81,8 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        viewModel.reloadLastBuildFolderIfNeeded(contentResolver)
+        handleLaunchIntent(intent)
         setContent {
             val darkTheme by viewModel.darkTheme.collectAsStateWithLifecycle()
             IdfStudioTheme(darkTheme = darkTheme) {
@@ -91,7 +93,22 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        viewModel.usbManager.refreshDevices()
+        setIntent(intent)
+        handleLaunchIntent(intent)
+    }
+
+    private fun handleLaunchIntent(intent: Intent?) {
+        if (intent?.action == android.hardware.usb.UsbManager.ACTION_USB_DEVICE_ATTACHED) {
+            val device = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+                intent.getParcelableExtra(android.hardware.usb.UsbManager.EXTRA_DEVICE, android.hardware.usb.UsbDevice::class.java)
+            } else {
+                @Suppress("DEPRECATION")
+                intent.getParcelableExtra(android.hardware.usb.UsbManager.EXTRA_DEVICE)
+            }
+            viewModel.onUsbAttachIntent(device)
+        } else {
+            viewModel.usbManager.refreshDevices()
+        }
     }
 }
 
@@ -117,6 +134,8 @@ private fun IdfStudioAppShell(
     val usbStatus by viewModel.usbStatusMessage.collectAsStateWithLifecycle()
     val flasherState by viewModel.flasherState.collectAsStateWithLifecycle()
     val snackbarMessage by viewModel.snackbarMessage.collectAsStateWithLifecycle()
+    val openMonitorEvent by viewModel.openMonitorEvent.collectAsStateWithLifecycle()
+    val detectedFlashMb by viewModel.lastDetectedFlashMb.collectAsStateWithLifecycle()
 
     val snackbarHostState = remember { SnackbarHostState() }
     LaunchedEffect(snackbarMessage) {
@@ -132,6 +151,13 @@ private fun IdfStudioAppShell(
                 launchSingleTop = true
                 restoreState = true
             }
+        }
+    }
+
+    LaunchedEffect(openMonitorEvent) {
+        if (openMonitorEvent > 0L) {
+            navigateTo(AppDestination.MONITOR)
+            viewModel.consumeOpenMonitorEvent()
         }
     }
 
@@ -201,12 +227,13 @@ private fun IdfStudioAppShell(
                             activeProjectId = activeProject?.id,
                             fileCounts = fileCounts,
                             usbDevices = usbDevices,
+                            detectedFlashMb = detectedFlashMb,
                             onSelectProject = { proj ->
                                 viewModel.selectProject(proj)
                                 navigateTo(AppDestination.EDITOR)
                             },
-                            onCreateProject = { name, target, template ->
-                                viewModel.createProject(name, target, template)
+                            onCreateProject = { name, target, template, flashMb, ledGpio, ledType ->
+                                viewModel.createProject(name, target, template, flashMb, ledGpio, ledType)
                                 navigateTo(AppDestination.EDITOR)
                             },
                             onDeleteProject = viewModel::deleteProject,

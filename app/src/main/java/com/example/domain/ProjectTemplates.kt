@@ -6,8 +6,8 @@ enum class ProjectTemplateType(
     val defaultName: String
 ) {
     BLINK(
-        title = "GPIO Blink",
-        subtitle = "FreeRTOS LED blink loop using driver/gpio.h",
+        title = "LED Blink",
+        subtitle = "WS2812 RGB (led_strip) or GPIO LED blink loop",
         defaultName = "esp_blink"
     ),
     WIFI_STA(
@@ -34,20 +34,20 @@ enum class ProjectTemplateType(
 
 object ProjectTemplates {
 
+    fun templatesFor(target: EspTarget): List<ProjectTemplateType> =
+        ProjectTemplateType.entries.filter { template ->
+            if (template == ProjectTemplateType.BLE_GATT) target.hasBluetooth else true
+        }
+
     fun generateFiles(
         projectName: String,
         target: EspTarget,
-        template: ProjectTemplateType
+        template: ProjectTemplateType,
+        flashSizeMb: Int = target.defaultFlashMb,
+        ledGpio: Int = BoardProfile.defaultFor(target).ledGpio,
+        ledType: LedType = BoardProfile.defaultFor(target).ledType
     ): Map<String, String> {
         val safeName = sanitizeProjectName(projectName)
-        val ledGpio = when (target) {
-            EspTarget.ESP32_S3 -> 48
-            EspTarget.ESP32_C3 -> 8
-            EspTarget.ESP32_C6 -> 8
-            EspTarget.ESP32_H2 -> 8
-            EspTarget.ESP32_S2 -> 18
-            EspTarget.ESP32 -> 2
-        }
 
         val rootCmake = """
             |cmake_minimum_required(VERSION 3.16)
@@ -55,6 +55,8 @@ object ProjectTemplates {
             |include(${'$'}ENV{IDF_PATH}/tools/cmake/project.cmake)
             |project($safeName)
         """.trimMargin() + "\n"
+
+        val useLedStrip = template == ProjectTemplateType.BLINK && ledType == LedType.WS2812
 
         val mainCmake = when (template) {
             ProjectTemplateType.WIFI_STA -> """
@@ -73,6 +75,24 @@ object ProjectTemplates {
                 |)
             """.trimMargin() + "\n"
 
+            ProjectTemplateType.BLINK -> if (useLedStrip) {
+                """
+                    |idf_component_register(
+                    |    SRCS "main.c"
+                    |    INCLUDE_DIRS "."
+                    |    REQUIRES freertos esp_system log
+                    |)
+                """.trimMargin() + "\n"
+            } else {
+                """
+                    |idf_component_register(
+                    |    SRCS "main.c"
+                    |    INCLUDE_DIRS "."
+                    |    REQUIRES driver freertos esp_system log
+                    |)
+                """.trimMargin() + "\n"
+            }
+
             else -> """
                 |idf_component_register(
                 |    SRCS "main.c"
@@ -83,37 +103,49 @@ object ProjectTemplates {
         }
 
         val mainC = when (template) {
-            ProjectTemplateType.BLINK -> blinkMainC(safeName, ledGpio)
+            ProjectTemplateType.BLINK -> if (useLedStrip) {
+                blinkLedStripMainC(safeName, ledGpio)
+            } else {
+                blinkMainC(safeName, ledGpio)
+            }
             ProjectTemplateType.WIFI_STA -> wifiMainC(safeName)
             ProjectTemplateType.BLE_GATT -> bleMainC(safeName)
             ProjectTemplateType.FREERTOS_TASKS -> rtosMainC(safeName)
             ProjectTemplateType.MINIMAL -> minimalMainC(safeName, target)
         }
 
-        val sdkConfig = buildSdkConfig(target, template)
-        val partitionsCsv = PartitionTable.defaultCsv(target.defaultFlashMb)
+        val sdkConfigDefaults = buildSdkConfigDefaults(target, template, flashSizeMb)
+        val partitionsCsv = PartitionTable.defaultCsv(flashSizeMb)
 
         val readme = """
             |# $safeName
             |
-            |Generated with IDF Studio for **${target.displayName}** (${target.arch}).
+            |Generated with IDF Studio for **${target.displayName}** (${target.arch}, ${flashSizeMb} MB flash).
             |
             |## Build & Flash
             |```bash
             |idf.py set-target ${target.id}
             |idf.py build
-            |idf.py -p /dev/ttyUSB0 flash monitor
+            |idf.py flash monitor
             |```
         """.trimMargin() + "\n"
 
-        return linkedMapOf(
+        val files = linkedMapOf(
             "CMakeLists.txt" to rootCmake,
             "main/CMakeLists.txt" to mainCmake,
             "main/main.c" to mainC,
-            "sdkconfig" to sdkConfig,
+            "sdkconfig.defaults" to sdkConfigDefaults,
             "partitions.csv" to partitionsCsv,
             "README.md" to readme
         )
+        if (useLedStrip) {
+            files["main/idf_component.yml"] = """
+                |dependencies:
+                |  espressif/led_strip: "^2.5.5"
+                |  idf: ">=5.0"
+            """.trimMargin() + "\n"
+        }
+        return files
     }
 
     fun sanitizeProjectName(raw: String): String {
@@ -122,6 +154,52 @@ object ProjectTemplates {
             .trim('_')
         return if (cleaned.isBlank()) "idf_project" else cleaned
     }
+
+    private fun blinkLedStripMainC(name: String, ledGpio: Int): String = """
+        |#include <stdio.h>
+        |#include "freertos/FreeRTOS.h"
+        |#include "freertos/task.h"
+        |#include "esp_log.h"
+        |#include "led_strip.h"
+        |
+        |#define BLINK_GPIO $ledGpio
+        |
+        |static const char *TAG = "$name";
+        |static uint8_t s_led_state = 0;
+        |static led_strip_handle_t s_led_strip = NULL;
+        |
+        |static void configure_led(void)
+        |{
+        |    ESP_LOGI(TAG, "Configuring WS2812 addressable LED on GPIO %d", BLINK_GPIO);
+        |    led_strip_config_t strip_config = {
+        |        .strip_gpio_num = BLINK_GPIO,
+        |        .max_leds = 1,
+        |    };
+        |    led_strip_rmt_config_t rmt_config = {
+        |        .resolution_hz = 10 * 1000 * 1000, // 10 MHz
+        |        .flags.with_dma = false,
+        |    };
+        |    ESP_ERROR_CHECK(led_strip_new_rmt_device(&strip_config, &rmt_config, &s_led_strip));
+        |    led_strip_clear(s_led_strip);
+        |}
+        |
+        |void app_main(void)
+        |{
+        |    configure_led();
+        |    while (1) {
+        |        if (s_led_state) {
+        |            led_strip_set_pixel(s_led_strip, 0, 16, 40, 24);
+        |            led_strip_refresh(s_led_strip);
+        |            ESP_LOGI(TAG, "LED state: ON");
+        |        } else {
+        |            led_strip_clear(s_led_strip);
+        |            ESP_LOGI(TAG, "LED state: OFF");
+        |        }
+        |        s_led_state = !s_led_state;
+        |        vTaskDelay(pdMS_TO_TICKS(1000));
+        |    }
+        |}
+    """.trimMargin() + "\n"
 
     private fun blinkMainC(name: String, ledGpio: Int): String = """
         |#include <stdio.h>
@@ -323,17 +401,19 @@ object ProjectTemplates {
         |}
     """.trimMargin() + "\n"
 
-    private fun buildSdkConfig(target: EspTarget, template: ProjectTemplateType): String {
-        val btEnabled = template == ProjectTemplateType.BLE_GATT
+    private fun buildSdkConfigDefaults(
+        target: EspTarget,
+        template: ProjectTemplateType,
+        flashSizeMb: Int
+    ): String {
+        val btEnabled = template == ProjectTemplateType.BLE_GATT && target.hasBluetooth
         val wifiEnabled = template == ProjectTemplateType.WIFI_STA
-        val flashSizeKey = "${target.defaultFlashMb}MB"
+        val flashSizeKey = "${flashSizeMb}MB"
         return """
             |#
-            |# ESP-IDF sdkconfig generated by IDF Studio
+            |# ESP-IDF sdkconfig.defaults generated by IDF Studio
             |#
             |CONFIG_IDF_TARGET="${target.id}"
-            |CONFIG_IDF_TARGET_ARCH_XTENSA=${if (target.arch.startsWith("Xtensa")) "y" else "n"}
-            |CONFIG_IDF_CMAKE=y
             |
             |# Serial flasher config
             |CONFIG_ESPTOOLPY_FLASHMODE="dio"
@@ -341,14 +421,13 @@ object ProjectTemplates {
             |CONFIG_ESPTOOLPY_FLASHSIZE="$flashSizeKey"
             |CONFIG_ESPTOOLPY_MONITOR_BAUD=115200
             |
-            |# Partition Table
+            |# Partition Table (custom single-factory table)
             |CONFIG_PARTITION_TABLE_CUSTOM=y
             |CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions.csv"
             |CONFIG_PARTITION_TABLE_OFFSET=0x8000
             |
             |# FreeRTOS
             |CONFIG_FREERTOS_HZ=100
-            |CONFIG_FREERTOS_USE_TRACE_FACILITY=y
             |CONFIG_ESP_MAIN_TASK_STACK_SIZE=3584
             |
             |# Log output
@@ -359,17 +438,12 @@ object ProjectTemplates {
             |
             |# Wi-Fi
             |${if (wifiEnabled) "CONFIG_ESP_WIFI_ENABLED=y" else "# CONFIG_ESP_WIFI_ENABLED is not set"}
-            |CONFIG_ESP_WIFI_STATIC_RX_BUFFER_NUM=10
-            |CONFIG_ESP_WIFI_DYNAMIC_TX_BUFFER_NUM=32
-            |${if (wifiEnabled) "CONFIG_ESP_WIFI_AMPDU_TX_ENABLED=y" else "# CONFIG_ESP_WIFI_AMPDU_TX_ENABLED is not set"}
             |
             |# Bluetooth / NimBLE
             |${if (btEnabled) "CONFIG_BT_ENABLED=y" else "# CONFIG_BT_ENABLED is not set"}
             |${if (btEnabled) "CONFIG_BT_NIMBLE_ENABLED=y" else "# CONFIG_BT_NIMBLE_ENABLED is not set"}
-            |# CONFIG_BT_BLUEDROID_ENABLED is not set
             |
-            |# Power Management
-            |# CONFIG_PM_ENABLE is not set
+            |# Watchdog
             |CONFIG_ESP_TASK_WDT_EN=y
             |CONFIG_ESP_TASK_WDT_TIMEOUT_S=5
         """.trimMargin() + "\n"

@@ -69,6 +69,7 @@ fun PartitionTablePane(
     val codeColors = LocalCodeColors.current
 
     var showAddDialog by remember { mutableStateOf(false) }
+    var pendingDeleteIndex by remember { mutableStateOf<Int?>(null) }
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
@@ -296,9 +297,7 @@ fun PartitionTablePane(
                         }
                     }
                     IconButton(
-                        onClick = {
-                            onSavePartitions(entries.filterIndexed { i, _ -> i != index })
-                        }
+                        onClick = { pendingDeleteIndex = index }
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.DeleteOutline,
@@ -320,6 +319,31 @@ fun PartitionTablePane(
                 onSavePartitions(entries + newEntry)
             }
         )
+    }
+
+    pendingDeleteIndex?.let { delIdx ->
+        val entry = entries.getOrNull(delIdx)
+        if (entry != null) {
+            AlertDialog(
+                onDismissRequest = { pendingDeleteIndex = null },
+                title = { Text("Delete partition?") },
+                text = { Text("Remove partition \"${entry.name}\" (${entry.type}/${entry.subType}) from partitions.csv?") },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            onSavePartitions(entries.filterIndexed { i, _ -> i != delIdx })
+                            pendingDeleteIndex = null
+                        },
+                        colors = androidx.compose.material3.ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.error
+                        )
+                    ) { Text("Delete") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { pendingDeleteIndex = null }) { Text("Cancel") }
+                }
+            )
+        }
     }
 }
 

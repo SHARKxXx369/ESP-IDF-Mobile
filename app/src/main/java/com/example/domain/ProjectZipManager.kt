@@ -99,7 +99,8 @@ object ProjectZipManager {
             }
 
             val projectName = stripPrefix.removeSuffix("/").ifBlank { fallbackName }
-            val sdkConfig = normalizedFiles["sdkconfig"].orEmpty()
+            val sdkConfig = normalizedFiles["sdkconfig.defaults"]
+                ?: normalizedFiles["sdkconfig"].orEmpty()
             val targetId = SdkConfigParser.readString(sdkConfig, "CONFIG_IDF_TARGET") ?: "esp32s3"
             val target = EspTarget.fromId(targetId)
             val flashStr = SdkConfigParser.readString(sdkConfig, "CONFIG_ESPTOOLPY_FLASHSIZE") ?: ""

@@ -70,8 +70,11 @@ import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.example.R
 import com.example.data.local.EspProjectEntity
+import com.example.domain.BoardProfile
 import com.example.domain.EspTarget
+import com.example.domain.LedType
 import com.example.domain.ProjectTemplateType
+import com.example.domain.ProjectTemplates
 import com.example.hardware.AttachedUsbDevice
 import com.example.ui.components.ChipTargetBadge
 import com.example.ui.components.StatusLed
@@ -87,8 +90,9 @@ fun ProjectsScreen(
     activeProjectId: Long?,
     fileCounts: Map<Long, Int>,
     usbDevices: List<AttachedUsbDevice>,
+    detectedFlashMb: Int?,
     onSelectProject: (EspProjectEntity) -> Unit,
-    onCreateProject: (String, EspTarget, ProjectTemplateType) -> Unit,
+    onCreateProject: (String, EspTarget, ProjectTemplateType, Int, Int, LedType) -> Unit,
     onDeleteProject: (EspProjectEntity) -> Unit,
     onImportZip: (android.net.Uri) -> Unit,
     onExportZip: (EspProjectEntity, android.net.Uri) -> Unit,
@@ -218,10 +222,11 @@ fun ProjectsScreen(
             containerColor = MaterialTheme.colorScheme.surfaceContainer
         ) {
             NewProjectSheetContent(
+                detectedFlashMb = detectedFlashMb,
                 onCancel = { showNewSheet = false },
-                onCreate = { name, target, template ->
+                onCreate = { name, target, template, flashMb, ledGpio, ledType ->
                     showNewSheet = false
-                    onCreateProject(name, target, template)
+                    onCreateProject(name, target, template, flashMb, ledGpio, ledType)
                 }
             )
         }
@@ -482,8 +487,9 @@ private fun ProjectCard(
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+                val idfLabel = project.idfVersion.takeIf { it.isNotBlank() && it != "v5.3.1" }
                 Text(
-                    text = "IDF ${project.idfVersion} • $dateStr",
+                    text = if (idfLabel != null) "IDF $idfLabel • $dateStr" else dateStr,
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -494,19 +500,27 @@ private fun ProjectCard(
 
 @Composable
 private fun NewProjectSheetContent(
+    detectedFlashMb: Int?,
     onCancel: () -> Unit,
-    onCreate: (String, EspTarget, ProjectTemplateType) -> Unit
+    onCreate: (String, EspTarget, ProjectTemplateType, Int, Int, LedType) -> Unit
 ) {
-    var selectedTemplate by remember { mutableStateOf(ProjectTemplateType.BLINK) }
     var selectedTarget by remember { mutableStateOf(EspTarget.ESP32_S3) }
-    var projectName by remember { mutableStateOf(ProjectTemplateType.BLINK.defaultName) }
+    var selectedProfile by remember { mutableStateOf(BoardProfile.defaultFor(EspTarget.ESP32_S3)) }
+    var selectedTemplate by remember { mutableStateOf(ProjectTemplateType.BLINK) }
+    var projectName by remember { mutableStateOf("esp32s3_blink") }
+    var ledGpioText by remember { mutableStateOf(selectedProfile.ledGpio.toString()) }
+    var ledType by remember { mutableStateOf(selectedProfile.ledType) }
+    var flashSizeMb by remember { mutableStateOf(detectedFlashMb ?: selectedProfile.defaultFlashMb) }
+
+    val availableTemplates = remember(selectedTarget) { ProjectTemplates.templatesFor(selectedTarget) }
+    val targetProfiles = remember(selectedTarget) { BoardProfile.profilesFor(selectedTarget) }
 
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 20.dp)
             .padding(bottom = 28.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Text(
             text = "Create ESP-IDF Project",
@@ -538,7 +552,19 @@ private fun NewProjectSheetContent(
             EspTarget.entries.forEach { target ->
                 FilterChip(
                     selected = target == selectedTarget,
-                    onClick = { selectedTarget = target },
+                    onClick = {
+                        selectedTarget = target
+                        val nextProfile = BoardProfile.defaultFor(target)
+                        selectedProfile = nextProfile
+                        ledGpioText = nextProfile.ledGpio.toString()
+                        ledType = nextProfile.ledType
+                        flashSizeMb = detectedFlashMb ?: nextProfile.defaultFlashMb
+                        val templates = ProjectTemplates.templatesFor(target)
+                        if (selectedTemplate !in templates) {
+                            selectedTemplate = templates.first()
+                        }
+                        projectName = "${target.id}_${selectedTemplate.defaultName.substringAfter('_')}"
+                    },
                     label = { Text(target.displayName) },
                     leadingIcon = if (target == selectedTarget) {
                         { Icon(Icons.Rounded.Memory, null, modifier = Modifier.size(16.dp)) }
@@ -546,11 +572,38 @@ private fun NewProjectSheetContent(
                 )
             }
         }
-        Text(
-            text = "${selectedTarget.arch} • ${selectedTarget.coresLabel} • ${selectedTarget.maxMhz} MHz • ${selectedTarget.wirelessSummary}",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.secondary
-        )
+
+        if (targetProfiles.isNotEmpty()) {
+            Text(
+                text = "BOARD PROFILE",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                targetProfiles.forEach { profile ->
+                    FilterChip(
+                        selected = profile.id == selectedProfile.id,
+                        onClick = {
+                            selectedProfile = profile
+                            ledGpioText = profile.ledGpio.toString()
+                            ledType = profile.ledType
+                            flashSizeMb = detectedFlashMb ?: profile.defaultFlashMb
+                        },
+                        label = { Text(profile.name) }
+                    )
+                }
+            }
+            Text(
+                text = selectedProfile.notes + (detectedFlashMb?.let { " • Detected: ${it} MB" } ?: " • Flash: ${flashSizeMb} MB"),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.secondary
+            )
+        }
 
         Text(
             text = "STARTER TEMPLATE",
@@ -558,7 +611,7 @@ private fun NewProjectSheetContent(
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            ProjectTemplateType.entries.forEach { template ->
+            availableTemplates.forEach { template ->
                 val selected = template == selectedTemplate
                 Surface(
                     shape = MaterialTheme.shapes.medium,
@@ -594,6 +647,38 @@ private fun NewProjectSheetContent(
             }
         }
 
+        if (selectedTemplate == ProjectTemplateType.BLINK) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                OutlinedTextField(
+                    value = ledGpioText,
+                    onValueChange = { ledGpioText = it.filter { ch -> ch.isDigit() }.take(2) },
+                    label = { Text("LED GPIO") },
+                    singleLine = true,
+                    modifier = Modifier
+                        .width(104.dp)
+                        .testTag("blink_led_gpio_input")
+                )
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    LedType.entries.forEach { type ->
+                        FilterChip(
+                            selected = ledType == type,
+                            onClick = { ledType = type },
+                            label = { Text(if (type == LedType.WS2812) "WS2812" else "GPIO") }
+                        )
+                    }
+                }
+            }
+        }
+
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -607,7 +692,10 @@ private fun NewProjectSheetContent(
                 Text("Cancel")
             }
             Button(
-                onClick = { onCreate(projectName, selectedTarget, selectedTemplate) },
+                onClick = {
+                    val gpio = ledGpioText.toIntOrNull() ?: selectedProfile.ledGpio
+                    onCreate(projectName, selectedTarget, selectedTemplate, flashSizeMb, gpio, ledType)
+                },
                 modifier = Modifier
                     .weight(1.4f)
                     .testTag("confirm_create_project_button")

@@ -36,7 +36,14 @@ object SdkConfigParser {
         "CONFIG_LOG_DEFAULT_LEVEL" to listOf("0", "1", "2", "3", "4", "5")
     )
 
-    fun parse(content: String): List<SdkConfigEntry> {
+    fun isInternalKey(key: String): Boolean =
+        key == "CONFIG_IDF_CMAKE" ||
+            key.startsWith("CONFIG_IDF_TARGET_ARCH_") ||
+            key == "CONFIG_IDF_INIT_VERSION" ||
+            key.startsWith("CONFIG_IDF_TOOLCHAIN") ||
+            key.startsWith("CONFIG_SOC_")
+
+    fun parse(content: String, includeInternal: Boolean = false): List<SdkConfigEntry> {
         val entries = mutableListOf<SdkConfigEntry>()
         content.lineSequence().forEach { rawLine ->
             val line = rawLine.trim()
@@ -44,6 +51,7 @@ object SdkConfigParser {
 
             if (line.startsWith("# CONFIG_") && line.endsWith(" is not set")) {
                 val key = line.removePrefix("# ").removeSuffix(" is not set").trim()
+                if (!includeInternal && isInternalKey(key)) return@forEach
                 entries.add(
                     SdkConfigEntry(
                         key = key,
@@ -57,6 +65,7 @@ object SdkConfigParser {
 
             if (line.startsWith("CONFIG_") && line.contains("=")) {
                 val key = line.substringBefore("=").trim()
+                if (!includeInternal && isInternalKey(key)) return@forEach
                 val rawVal = line.substringAfter("=").trim()
                 val parsedValue = when {
                     rawVal == "y" -> SdkConfigValue.BoolVal(true)
@@ -114,7 +123,7 @@ object SdkConfigParser {
     }
 
     fun readString(content: String, key: String): String? =
-        parse(content).firstOrNull { it.key == key }?.let {
+        parse(content, includeInternal = true).firstOrNull { it.key == key }?.let {
             when (val v = it.value) {
                 is SdkConfigValue.StringVal -> v.value
                 is SdkConfigValue.IntVal -> if (v.isHex) "0x${v.value.toString(16)}" else v.value.toString()

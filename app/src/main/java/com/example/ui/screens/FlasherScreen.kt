@@ -183,7 +183,10 @@ fun FlasherScreen(
                                         accent = codeColors.ok
                                     )
                                     Text(
-                                        text = "ROM magic ${flasherState.detectedMagicHex ?: ""}",
+                                        text = buildString {
+                                            append("ROM magic ${flasherState.detectedMagicHex ?: ""}")
+                                            flasherState.detectedFlashSizeMb?.let { append(" • ${it} MB flash") }
+                                        },
                                         fontFamily = MonoFontFamily,
                                         style = MaterialTheme.typography.labelSmall,
                                         color = codeColors.ok
@@ -342,20 +345,29 @@ fun FlasherScreen(
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            listOf(115200, 230400, 460800, 921600).forEach { rate ->
-                                FilterChip(
-                                    selected = flasherState.flashBaud == rate,
-                                    onClick = {
-                                        onUpdateOptions(rate, flasherState.flashMode, flasherState.flashFreq, flasherState.rebootAfterFlash)
-                                    },
-                                    label = { Text("$rate", fontFamily = MonoFontFamily) }
-                                )
+                        if (activeDevice?.isNativeUsb == true) {
+                            Text(
+                                text = "Native USB-CDC active (baud rate selector hidden)",
+                                fontFamily = MonoFontFamily,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        } else {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                listOf(115200, 230400, 460800, 921600).forEach { rate ->
+                                    FilterChip(
+                                        selected = flasherState.flashBaud == rate,
+                                        onClick = {
+                                            onUpdateOptions(rate, flasherState.flashMode, flasherState.flashFreq, flasherState.rebootAfterFlash)
+                                        },
+                                        label = { Text("$rate", fontFamily = MonoFontFamily) }
+                                    )
+                                }
                             }
                         }
                         Row(

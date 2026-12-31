@@ -30,6 +30,11 @@ data class AttachedUsbDevice(
 ) {
     val vidPidHex: String
         get() = "%04X:%04X".format(vendorId, productId)
+
+    val isNativeUsb: Boolean
+        get() = driverType == UsbDriverType.CDC_ACM ||
+            (vendorId == UsbBridgeDatabase.VID_ESPRESSIF &&
+                (productId == 0x1001 || productId == 0x0002 || productId == 0x0009))
 }
 
 object UsbBridgeDatabase {

@@ -10,7 +10,7 @@ data class EspProjectEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val name: String,
     val targetId: String,
-    val idfVersion: String = "v5.3.1",
+    val idfVersion: String = "",
     val templateName: String,
     val description: String,
     val flashSizeMb: Int = 4,

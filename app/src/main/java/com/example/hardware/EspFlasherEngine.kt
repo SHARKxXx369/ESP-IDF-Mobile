@@ -29,6 +29,8 @@ data class FlasherUiState(
     val progress: Float = 0f,
     val detectedTarget: EspTarget? = null,
     val detectedMagicHex: String? = null,
+    val detectedFlashSizeMb: Int? = null,
+    val detectedFlashIdHex: String? = null,
     val flashBaud: Int = 460800,
     val flashMode: String = "DIO",
     val flashFreq: String = "80m",
@@ -68,6 +70,11 @@ class EspFlasherEngine(
 ) {
     private val _state = MutableStateFlow(FlasherUiState())
     val state: StateFlow<FlasherUiState> = _state.asStateFlow()
+
+    var onFlashSucceeded: ((rebooted: Boolean) -> Unit)? = null
+    var onFlashSizeDetected: ((Int) -> Unit)? = null
+    @Volatile var lastProbeAtMs: Long = 0L
+        private set
 
     fun updateSegments(segments: List<FlashSegment>) {
         _state.value = _state.value.copy(segments = segments)
@@ -134,12 +141,16 @@ class EspFlasherEngine(
         _state.value = _state.value.copy(consoleLines = emptyList(), statusError = null, statusSuccess = null)
     }
 
-    suspend fun probeChip(device: AttachedUsbDevice) = withContext(Dispatchers.IO) {
+    suspend fun probeChip(
+        device: AttachedUsbDevice,
+        resetAfterProbe: Boolean = false
+    ) = withContext(Dispatchers.IO) {
         if (!usbSerialManager.usbManager.hasPermission(device.rawDevice)) {
             usbSerialManager.requestPermission(device)
             appendLog("Requesting Android USB permission for ${device.chipLabel}...")
             return@withContext
         }
+        lastProbeAtMs = System.currentTimeMillis()
         usbSerialManager.releaseForFlashing()
         _state.value = _state.value.copy(isBusy = true, progress = 0f, statusError = null, statusSuccess = null)
         appendLog("Opening ${device.chipLabel} (${device.vidPidHex}) at 115200 baud...")
@@ -149,7 +160,7 @@ class EspFlasherEngine(
             if (driver.isEspUsbSerialJtag) {
                 appendLog("Mode: Espressif native USB-Serial/JTAG (0x303A:0x1001).")
             }
-            val proto = EspRomProtocol(driver)
+            val proto = EspRomProtocol(driver, log = { appendLog(it) })
             appendLog("Sending ROM SYNC (checks manual BOOT mode first, then USBJTAG/DTR reset)...")
             if (!proto.sync()) {
                 throw IllegalStateException("No ROM SYNC response. Hold BOOT, tap RESET, then retry.")
@@ -161,10 +172,39 @@ class EspFlasherEngine(
             proto.configureForTarget(target)
             val label = target?.displayName ?: "Unknown ESP32 chip"
             appendLog("CHIP_DETECT_MAGIC_REG = $magicHex -> $label")
+
+            var flashIdHex: String? = null
+            var detectedFlashMb: Int? = null
+            runCatching {
+                proto.spiAttach()
+                val flashId = proto.readSpiFlashId(target)
+                flashIdHex = "0x" + flashId.toString(16).uppercase().padStart(6, '0')
+                detectedFlashMb = EspRomProtocol.decodeFlashSizeMbFromJedecId(flashId)
+                if (detectedFlashMb != null) {
+                    appendLog("SPI Flash ID = $flashIdHex -> ${detectedFlashMb} MB")
+                    onFlashSizeDetected?.invoke(detectedFlashMb!!)
+                } else {
+                    appendLog("SPI Flash ID = $flashIdHex (size unrecognized)")
+                }
+            }.onFailure { err ->
+                appendLog("Flash ID detection skipped: ${err.message}")
+            }
+
+            if (resetAfterProbe) {
+                runCatching {
+                    proto.flashEnd(reboot = true)
+                    driver.pulseReset()
+                    appendLog("Auto-probe complete; returning board to running firmware.")
+                }
+            }
+
+            val flashSuffix = detectedFlashMb?.let { " • ${it} MB flash" } ?: ""
             _state.value = _state.value.copy(
                 detectedTarget = target,
                 detectedMagicHex = magicHex,
-                statusSuccess = "Detected $label ($magicHex)"
+                detectedFlashSizeMb = detectedFlashMb ?: _state.value.detectedFlashSizeMb,
+                detectedFlashIdHex = flashIdHex ?: _state.value.detectedFlashIdHex,
+                statusSuccess = "Detected $label ($magicHex)$flashSuffix"
             )
             if (target != null) applyTargetOffsets(target)
         } catch (e: Exception) {
@@ -245,10 +285,57 @@ class EspFlasherEngine(
             appendLog("Attaching SPI flash...")
             proto.spiAttach()
 
+            var detectedFlashMb: Int? = null
+            var detectedFlashIdHex: String? = null
+            runCatching {
+                val flashId = proto.readSpiFlashId(detected)
+                detectedFlashIdHex = "0x" + flashId.toString(16).uppercase().padStart(6, '0')
+                detectedFlashMb = EspRomProtocol.decodeFlashSizeMbFromJedecId(flashId)
+                if (detectedFlashMb != null) {
+                    appendLog("Detected SPI flash: $detectedFlashIdHex (${detectedFlashMb} MB)")
+                    onFlashSizeDetected?.invoke(detectedFlashMb!!)
+                } else {
+                    appendLog("SPI flash ID $detectedFlashIdHex (size unrecognized)")
+                }
+            }.onFailure { err ->
+                appendLog("Flash ID detection skipped: ${err.message}")
+            }
+
+            if (detectedFlashMb != null || detectedFlashIdHex != null) {
+                _state.value = _state.value.copy(
+                    detectedFlashSizeMb = detectedFlashMb ?: _state.value.detectedFlashSizeMb,
+                    detectedFlashIdHex = detectedFlashIdHex ?: _state.value.detectedFlashIdHex
+                )
+            }
+
+            val detectedFlashBytes = detectedFlashMb?.times(1024 * 1024)
             val configuredFlashBytes = _state.value.flashSizeBytes
-            val effectiveFlashBytes = configuredFlashBytes ?: (4 * 1024 * 1024)
+            if (configuredFlashBytes != null && detectedFlashBytes != null && configuredFlashBytes > detectedFlashBytes) {
+                val cfgLabel = FlasherArgsParser.formatFlashSizeLabel(configuredFlashBytes)
+                throw IllegalStateException(
+                    "Build targets $cfgLabel flash, but connected chip only has ${detectedFlashMb} MB. Flashing blocked."
+                )
+            }
+
+            val effectiveFlashBytes = configuredFlashBytes ?: detectedFlashBytes ?: (4 * 1024 * 1024)
             val effectiveFlashLabel = FlasherArgsParser.formatFlashSizeLabel(effectiveFlashBytes)
-            val flashSizeSource = if (configuredFlashBytes != null) "flasher_args.json" else "default"
+            val flashSizeSource = when {
+                configuredFlashBytes != null -> "flasher_args.json"
+                detectedFlashBytes != null -> "detected SPI ID"
+                else -> "default"
+            }
+
+            // Block any segment whose offset + length exceeds available flash
+            loaded.forEach { (seg, offset, rawBytes) ->
+                val endOffset = offset + rawBytes.size.toLong()
+                if (endOffset > effectiveFlashBytes.toLong()) {
+                    throw IllegalStateException(
+                        "Segment '${seg.label}' (0x${offset.toString(16)} + ${rawBytes.size} B) exceeds " +
+                            "$effectiveFlashLabel flash boundary. Flashing blocked."
+                    )
+                }
+            }
+
             appendLog("Setting SPI flash params ($effectiveFlashLabel, $flashSizeSource)...")
             proto.spiSetParams(totalSizeBytes = effectiveFlashBytes)
 
@@ -301,6 +388,7 @@ class EspFlasherEngine(
                 statusSuccess = "Flashed & MD5-verified ${loaded.size} segment(s) (${totalBytes} bytes) successfully."
             )
             appendLog("Flash complete.")
+            onFlashSucceeded?.invoke(reboot)
         } catch (e: Exception) {
             appendLog("ERROR: ${e.message}")
             _state.value = _state.value.copy(statusError = e.message ?: "Flashing failed.")

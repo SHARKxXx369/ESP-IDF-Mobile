@@ -46,4 +46,6 @@
     <string name="msg_copied">Copied to clipboard</string>
     <string name="action_import_build_folder">Import build folder</string>
     <string name="cd_clear_imported_build">Clear imported build folder metadata</string>
+    <string name="cd_pause_logs">Pause serial monitor</string>
+    <string name="cd_resume_logs">Resume serial monitor</string>
 </resources>

@@ -18,11 +18,15 @@ class ProjectRepository(private val dao: EspIdfDao) {
 
     suspend fun ensureInitialStarterProject() {
         if (dao.getProjectCount() > 0) return
+        val profile = com.example.domain.BoardProfile.defaultFor(EspTarget.ESP32_S3)
         createProject(
             name = "esp32s3_blink",
             target = EspTarget.ESP32_S3,
             template = ProjectTemplateType.BLINK,
-            description = "Starter ESP-IDF v5.3 project with FreeRTOS GPIO blink, sdkconfig, and 8MB OTA partition table."
+            description = "Starter Blink project (${profile.name}) with led_strip, sdkconfig.defaults, and ${profile.defaultFlashMb}MB single-factory partitions.",
+            flashSizeMb = profile.defaultFlashMb,
+            ledGpio = profile.ledGpio,
+            ledType = profile.ledType
         )
     }
 
@@ -30,16 +34,27 @@ class ProjectRepository(private val dao: EspIdfDao) {
         name: String,
         target: EspTarget,
         template: ProjectTemplateType,
-        description: String = template.subtitle
+        description: String = template.subtitle,
+        flashSizeMb: Int = target.defaultFlashMb,
+        ledGpio: Int = com.example.domain.BoardProfile.defaultFor(target).ledGpio,
+        ledType: com.example.domain.LedType = com.example.domain.BoardProfile.defaultFor(target).ledType
     ): Long {
         val safeName = ProjectTemplates.sanitizeProjectName(name)
-        val files = ProjectTemplates.generateFiles(safeName, target, template)
+        val files = ProjectTemplates.generateFiles(
+            projectName = safeName,
+            target = target,
+            template = template,
+            flashSizeMb = flashSizeMb,
+            ledGpio = ledGpio,
+            ledType = ledType
+        )
         val entity = EspProjectEntity(
             name = safeName,
             targetId = target.id,
+            idfVersion = "",
             templateName = template.title,
             description = description,
-            flashSizeMb = target.defaultFlashMb
+            flashSizeMb = flashSizeMb
         )
         return dao.createProjectWithFiles(entity, files)
     }

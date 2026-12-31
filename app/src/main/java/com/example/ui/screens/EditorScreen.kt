@@ -66,7 +66,8 @@ fun EditorScreen(
 
     var tabIndex by rememberSaveable { mutableIntStateOf(0) }
     val target = EspTarget.fromId(activeProject.targetId)
-    val sdkConfigContent = files.firstOrNull { it.relativePath == "sdkconfig" }?.content.orEmpty()
+    val sdkConfigContent = files.firstOrNull { it.relativePath == "sdkconfig.defaults" }?.content
+        ?: files.firstOrNull { it.relativePath == "sdkconfig" }?.content.orEmpty()
     val partitionsContent = files.firstOrNull { it.relativePath == "partitions.csv" }?.content.orEmpty()
 
     Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
@@ -92,8 +93,12 @@ fun EditorScreen(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
+                    val idfLabel = activeProject.idfVersion.takeIf { it.isNotBlank() && it != "v5.3.1" }
                     Text(
-                        text = "IDF ${activeProject.idfVersion} • ${activeProject.flashSizeMb} MB Flash",
+                        text = buildString {
+                            if (idfLabel != null) append("IDF $idfLabel • ")
+                            append("${activeProject.flashSizeMb} MB Flash")
+                        },
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -105,7 +110,7 @@ fun EditorScreen(
                 selectedTabIndex = tabIndex,
                 containerColor = MaterialTheme.colorScheme.surfaceContainerLow
             ) {
-                listOf("Code", "sdkconfig", "Partitions").forEachIndexed { idx, label ->
+                listOf("Code", "sdkconfig.defaults", "Partitions").forEachIndexed { idx, label ->
                     Tab(
                         selected = tabIndex == idx,
                         onClick = { tabIndex = idx },

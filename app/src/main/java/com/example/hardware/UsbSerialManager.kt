@@ -18,9 +18,13 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import java.nio.ByteBuffer
+import java.nio.CharBuffer
+import java.nio.charset.CodingErrorAction
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicLong
 
 enum class SerialLogLevel(val code: String) {
     ERROR("E"),
@@ -45,6 +49,7 @@ class UsbSerialManager(private val context: Context) {
     companion object {
         const val ACTION_USB_PERMISSION = "com.example.idfstudio.USB_PERMISSION"
         private const val MAX_LOG_LINES = 1500
+        const val MAX_PARTIAL_LINE_CHARS = 4096
         private val ANSI_ESCAPE = Regex("\u001B\\[[;\\d]*m")
         private val IDF_LOG_REGEX = Regex("^([EWIDV])\\s+\\((\\d+)\\)\\s+([^:]+):\\s*(.*)$")
     }
@@ -52,6 +57,7 @@ class UsbSerialManager(private val context: Context) {
     val usbManager: UsbManager = context.getSystemService(Context.USB_SERVICE) as UsbManager
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val timeFormat = SimpleDateFormat("HH:mm:ss.SSS", Locale.US)
+    private val logLock = Any()
 
     private val _devices = MutableStateFlow<List<AttachedUsbDevice>>(emptyList())
     val devices: StateFlow<List<AttachedUsbDevice>> = _devices.asStateFlow()
@@ -68,41 +74,48 @@ class UsbSerialManager(private val context: Context) {
     private val _statusMessage = MutableStateFlow<String?>(null)
     val statusMessage: StateFlow<String?> = _statusMessage.asStateFlow()
 
+    var onDeviceReadyForAutoAction: ((AttachedUsbDevice) -> Unit)? = null
+    var shouldReconnectAfterDetach: Boolean = false
+        private set
+
+    private var lastPermissionRequestDevice: String? = null
+    private var lastPermissionRequestAtMs: Long = 0L
     private var activeDriver: UsbSerialDriver? = null
     private var readJob: Job? = null
-    private var nextLogId = 1L
+    private val nextLogId = AtomicLong(1L)
     private val partialLine = StringBuilder()
+
+    private val utf8Decoder = Charsets.UTF_8.newDecoder()
+        .onMalformedInput(CodingErrorAction.REPLACE)
+        .onUnmappableCharacter(CodingErrorAction.REPLACE)
+    private var utf8PendingBytes = ByteArray(0)
 
     private val usbReceiver = object : BroadcastReceiver() {
         override fun onReceive(ctx: Context?, intent: Intent?) {
             when (intent?.action) {
                 ACTION_USB_PERMISSION -> {
-                    val device = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                        intent.getParcelableExtra(UsbManager.EXTRA_DEVICE, UsbDevice::class.java)
-                    } else {
-                        @Suppress("DEPRECATION")
-                        intent.getParcelableExtra(UsbManager.EXTRA_DEVICE)
-                    }
+                    val device = extractUsbDevice(intent)
                     val granted = intent.getBooleanExtra(UsbManager.EXTRA_PERMISSION_GRANTED, false)
                     refreshDevices()
                     if (granted && device != null) {
                         _statusMessage.value = "USB permission granted for ${device.productName ?: device.deviceName}."
+                        val attached = _devices.value.firstOrNull { it.deviceName == device.deviceName }
+                        if (attached != null && attached.driverType != UsbDriverType.UNKNOWN) {
+                            onDeviceReadyForAutoAction?.invoke(attached)
+                        }
                     } else if (device != null) {
                         _statusMessage.value = "USB permission denied."
                     }
                 }
                 UsbManager.ACTION_USB_DEVICE_ATTACHED -> {
-                    refreshDevices()
+                    val device = extractUsbDevice(intent)
+                    handleUsbAttached(device)
                 }
                 UsbManager.ACTION_USB_DEVICE_DETACHED -> {
-                    val detached = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                        intent.getParcelableExtra(UsbManager.EXTRA_DEVICE, UsbDevice::class.java)
-                    } else {
-                        @Suppress("DEPRECATION")
-                        intent.getParcelableExtra(UsbManager.EXTRA_DEVICE)
-                    }
+                    val detached = extractUsbDevice(intent)
                     if (detached != null && detached.deviceName == _connectedDevice.value?.deviceName) {
-                        disconnect("USB device disconnected.")
+                        shouldReconnectAfterDetach = true
+                        disconnect("USB device disconnected. Waiting to reconnect...")
                     }
                     refreshDevices()
                 }
@@ -123,6 +136,32 @@ class UsbSerialManager(private val context: Context) {
             ContextCompat.RECEIVER_NOT_EXPORTED
         )
         refreshDevices()
+    }
+
+    fun handleUsbAttached(device: UsbDevice? = null) {
+        refreshDevices()
+        val candidate = if (device != null) {
+            _devices.value.firstOrNull { it.deviceName == device.deviceName }
+        } else {
+            _devices.value.firstOrNull { it.driverType != UsbDriverType.UNKNOWN }
+        } ?: return
+
+        if (candidate.driverType == UsbDriverType.UNKNOWN) return
+
+        if (!candidate.hasPermission) {
+            val now = System.currentTimeMillis()
+            if (lastPermissionRequestDevice != candidate.deviceName || now - lastPermissionRequestAtMs > 4_000L) {
+                lastPermissionRequestDevice = candidate.deviceName
+                lastPermissionRequestAtMs = now
+                requestPermission(candidate)
+            }
+        } else {
+            onDeviceReadyForAutoAction?.invoke(candidate)
+        }
+    }
+
+    fun clearReconnectFlag() {
+        shouldReconnectAfterDetach = false
     }
 
     fun refreshDevices() {
@@ -147,7 +186,12 @@ class UsbSerialManager(private val context: Context) {
         } else {
             PendingIntent.FLAG_UPDATE_CURRENT
         }
-        val pi = PendingIntent.getBroadcast(context, 0, Intent(ACTION_USB_PERMISSION).setPackage(context.packageName), flags)
+        val pi = PendingIntent.getBroadcast(
+            context,
+            0,
+            Intent(ACTION_USB_PERMISSION).setPackage(context.packageName),
+            flags
+        )
         usbManager.requestPermission(target.rawDevice, pi)
     }
 
@@ -156,6 +200,7 @@ class UsbSerialManager(private val context: Context) {
             requestPermission(target)
             return
         }
+        shouldReconnectAfterDetach = false
         disconnect(null)
         _baudRate.value = baud
         scope.launch {
@@ -165,7 +210,8 @@ class UsbSerialManager(private val context: Context) {
                 activeDriver = driver
                 _connectedDevice.value = target.copy(hasPermission = true)
                 _statusMessage.value = null
-                appendSystemLog(SerialLogLevel.INFO, "USB", "Opened ${target.chipLabel} @ $baud baud (8N1)")
+                val openDetail = if (target.isNativeUsb) "native USB" else "@ $baud baud (8N1)"
+                appendSystemLog(SerialLogLevel.INFO, "USB", "Opened ${target.chipLabel} $openDetail")
                 startReaderLoop(driver)
             } catch (e: Exception) {
                 _statusMessage.value = e.message ?: "Failed to open serial port."
@@ -193,6 +239,10 @@ class UsbSerialManager(private val context: Context) {
         readJob = null
         activeDriver?.close()
         activeDriver = null
+        synchronized(logLock) {
+            utf8PendingBytes = ByteArray(0)
+            utf8Decoder.reset()
+        }
         if (_connectedDevice.value != null) {
             _connectedDevice.value = null
             if (reason != null) {
@@ -242,8 +292,12 @@ class UsbSerialManager(private val context: Context) {
     }
 
     fun clearLogs() {
-        _logs.value = emptyList()
-        partialLine.setLength(0)
+        synchronized(logLock) {
+            _logs.value = emptyList()
+            partialLine.setLength(0)
+            utf8PendingBytes = ByteArray(0)
+            utf8Decoder.reset()
+        }
     }
 
     fun dismissStatus() {
@@ -269,39 +323,72 @@ class UsbSerialManager(private val context: Context) {
             while (isActive && driver.isOpen) {
                 val read = driver.read(buf, 120)
                 if (read > 0) {
-                    val chunk = String(buf, 0, read, Charsets.UTF_8)
-                    handleIncomingChunk(chunk)
+                    val chunk = synchronized(logLock) {
+                        decodeUtf8Chunk(buf, read)
+                    }
+                    if (chunk.isNotEmpty()) {
+                        handleIncomingChunk(chunk)
+                    }
                 }
             }
         }
+    }
+
+    private fun decodeUtf8Chunk(bytes: ByteArray, count: Int): String {
+        val combined = if (utf8PendingBytes.isEmpty()) {
+            ByteBuffer.wrap(bytes, 0, count)
+        } else {
+            val merged = ByteArray(utf8PendingBytes.size + count)
+            System.arraycopy(utf8PendingBytes, 0, merged, 0, utf8PendingBytes.size)
+            System.arraycopy(bytes, 0, merged, utf8PendingBytes.size, count)
+            ByteBuffer.wrap(merged)
+        }
+        val charBuf = CharBuffer.allocate(combined.remaining() + 4)
+        utf8Decoder.decode(combined, charBuf, false)
+        utf8PendingBytes = if (combined.hasRemaining()) {
+            ByteArray(combined.remaining()).also { combined.get(it) }
+        } else {
+            ByteArray(0)
+        }
+        charBuf.flip()
+        return charBuf.toString()
     }
 
     private fun handleIncomingChunk(chunk: String) {
         val cleaned = ANSI_ESCAPE.replace(chunk, "")
-        val newLines = mutableListOf<SerialLogLine>()
-        cleaned.forEach { ch ->
-            when (ch) {
-                '\n' -> {
-                    val lineText = partialLine.toString().trimEnd('\r')
-                    partialLine.setLength(0)
-                    if (lineText.isNotEmpty()) newLines.add(parseLine(lineText))
+        synchronized(logLock) {
+            val newLines = mutableListOf<SerialLogLine>()
+            cleaned.forEach { ch ->
+                when (ch) {
+                    '\n' -> {
+                        val lineText = partialLine.toString().trimEnd('\r')
+                        partialLine.setLength(0)
+                        if (lineText.isNotEmpty()) newLines.add(parseLineLocked(lineText))
+                    }
+                    '\r' -> { /* ignore bare CR before LF */ }
+                    else -> {
+                        partialLine.append(ch)
+                        if (partialLine.length >= MAX_PARTIAL_LINE_CHARS) {
+                            newLines.add(parseLineLocked(partialLine.toString()))
+                            partialLine.setLength(0)
+                        }
+                    }
                 }
-                '\r' -> { /* ignore bare CR before LF */ }
-                else -> partialLine.append(ch)
             }
-        }
-        if (newLines.isNotEmpty()) {
-            val combined = (_logs.value + newLines)
-            _logs.value = if (combined.size > MAX_LOG_LINES) {
-                combined.takeLast(MAX_LOG_LINES)
-            } else {
-                combined
+            if (newLines.isNotEmpty()) {
+                val combined = _logs.value + newLines
+                _logs.value = if (combined.size > MAX_LOG_LINES) {
+                    combined.takeLast(MAX_LOG_LINES)
+                } else {
+                    combined
+                }
             }
         }
     }
 
-    private fun parseLine(raw: String): SerialLogLine {
+    private fun parseLineLocked(raw: String): SerialLogLine {
         val now = System.currentTimeMillis()
+        val timeLabel = timeFormat.format(Date(now))
         val match = IDF_LOG_REGEX.matchEntire(raw)
         if (match != null) {
             val lvl = when (match.groupValues[1]) {
@@ -313,35 +400,45 @@ class UsbSerialManager(private val context: Context) {
                 else -> SerialLogLevel.RAW
             }
             return SerialLogLine(
-                id = nextLogId++,
+                id = nextLogId.getAndIncrement(),
                 timestampMs = now,
-                timeLabel = timeFormat.format(Date(now)),
+                timeLabel = timeLabel,
                 level = lvl,
                 tag = match.groupValues[3].trim(),
                 text = match.groupValues[4]
             )
         }
         return SerialLogLine(
-            id = nextLogId++,
+            id = nextLogId.getAndIncrement(),
             timestampMs = now,
-            timeLabel = timeFormat.format(Date(now)),
+            timeLabel = timeLabel,
             level = SerialLogLevel.RAW,
-            tag = "UART",
+            tag = "SERIAL",
             text = raw
         )
     }
 
     private fun appendSystemLog(level: SerialLogLevel, tag: String, text: String) {
-        val now = System.currentTimeMillis()
-        val line = SerialLogLine(
-            id = nextLogId++,
-            timestampMs = now,
-            timeLabel = timeFormat.format(Date(now)),
-            level = level,
-            tag = tag,
-            text = text
-        )
-        val combined = _logs.value + line
-        _logs.value = if (combined.size > MAX_LOG_LINES) combined.takeLast(MAX_LOG_LINES) else combined
+        synchronized(logLock) {
+            val now = System.currentTimeMillis()
+            val line = SerialLogLine(
+                id = nextLogId.getAndIncrement(),
+                timestampMs = now,
+                timeLabel = timeFormat.format(Date(now)),
+                level = level,
+                tag = tag,
+                text = text
+            )
+            val combined = _logs.value + line
+            _logs.value = if (combined.size > MAX_LOG_LINES) combined.takeLast(MAX_LOG_LINES) else combined
+        }
     }
+
+    private fun extractUsbDevice(intent: Intent): UsbDevice? =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            intent.getParcelableExtra(UsbManager.EXTRA_DEVICE, UsbDevice::class.java)
+        } else {
+            @Suppress("DEPRECATION")
+            intent.getParcelableExtra(UsbManager.EXTRA_DEVICE)
+        }
 }

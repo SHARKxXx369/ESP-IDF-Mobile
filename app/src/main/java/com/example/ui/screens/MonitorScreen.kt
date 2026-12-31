@@ -29,6 +29,8 @@ import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.LinkOff
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.SystemUpdateAlt
@@ -92,9 +94,17 @@ fun MonitorScreen(
     var txInput by remember { mutableStateOf("") }
     var lineEnding by remember { mutableStateOf("\r\n") }
     var showBaudMenu by remember { mutableStateOf(false) }
+    var isPaused by remember { mutableStateOf(false) }
+    var pausedSnapshot by remember { mutableStateOf<List<SerialLogLine>>(emptyList()) }
 
-    val filteredLogs = remember(logs, selectedLevel, searchQuery) {
-        logs.filter { line ->
+    val activeDisplayLogs = if (isPaused) pausedSnapshot else logs
+    val hiddenWhilePaused = if (isPaused) {
+        val lastSnapshotId = pausedSnapshot.lastOrNull()?.id ?: 0L
+        logs.count { it.id > lastSnapshotId }
+    } else 0
+
+    val filteredLogs = remember(activeDisplayLogs, selectedLevel, searchQuery) {
+        activeDisplayLogs.filter { line ->
             val matchLevel = selectedLevel == null || line.level == selectedLevel
             val matchSearch = searchQuery.isBlank() ||
                 line.text.contains(searchQuery, ignoreCase = true) ||
@@ -104,11 +114,14 @@ fun MonitorScreen(
     }
 
     val listState = rememberLazyListState()
-    LaunchedEffect(filteredLogs.size) {
-        if (filteredLogs.isNotEmpty()) {
+    val lastVisibleId = filteredLogs.lastOrNull()?.id
+    LaunchedEffect(lastVisibleId, isPaused) {
+        if (!isPaused && filteredLogs.isNotEmpty()) {
             listState.animateScrollToItem(filteredLogs.lastIndex)
         }
     }
+
+    val isNativeUsbDevice = (connectedDevice ?: devices.firstOrNull())?.isNativeUsb == true
 
     val exportLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("text/plain")
@@ -146,7 +159,7 @@ fun MonitorScreen(
                             StatusLed(active = connectedDevice != null)
                             Column {
                                 Text(
-                                    text = connectedDevice?.chipLabel ?: devices.firstOrNull()?.chipLabel ?: "UART Monitor",
+                                    text = connectedDevice?.chipLabel ?: devices.firstOrNull()?.chipLabel ?: "Serial Monitor",
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.Bold,
                                     maxLines = 1,
@@ -154,8 +167,12 @@ fun MonitorScreen(
                                 )
                                 Text(
                                     text = when {
-                                        connectedDevice != null -> "${connectedDevice.vidPidHex} • ${baudRate} 8N1"
-                                        devices.isNotEmpty() -> "${devices.size} device(s) detected • ${devices.first().vidPidHex}"
+                                        connectedDevice != null && connectedDevice.isNativeUsb ->
+                                            "${connectedDevice.vidPidHex} • Native USB"
+                                        connectedDevice != null ->
+                                            "${connectedDevice.vidPidHex} • $baudRate 8N1"
+                                        devices.isNotEmpty() ->
+                                            "${devices.size} device(s) detected • ${devices.first().vidPidHex}"
                                         else -> "Disconnected • Waiting for USB-OTG"
                                     },
                                     fontFamily = MonoFontFamily,
@@ -166,30 +183,32 @@ fun MonitorScreen(
                         }
 
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box {
-                                OutlinedButton(
-                                    onClick = { showBaudMenu = true },
-                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                                    modifier = Modifier.testTag("baud_rate_button")
-                                ) {
-                                    Text(
-                                        text = "$baudRate",
-                                        fontFamily = MonoFontFamily,
-                                        style = MaterialTheme.typography.labelMedium
-                                    )
-                                }
-                                DropdownMenu(
-                                    expanded = showBaudMenu,
-                                    onDismissRequest = { showBaudMenu = false }
-                                ) {
-                                    listOf(9600, 57600, 115200, 230400, 460800, 921600).forEach { rate ->
-                                        DropdownMenuItem(
-                                            text = { Text("$rate baud", fontFamily = MonoFontFamily) },
-                                            onClick = {
-                                                onChangeBaud(rate)
-                                                showBaudMenu = false
-                                            }
+                            if (!isNativeUsbDevice) {
+                                Box {
+                                    OutlinedButton(
+                                        onClick = { showBaudMenu = true },
+                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                                        modifier = Modifier.testTag("baud_rate_button")
+                                    ) {
+                                        Text(
+                                            text = "$baudRate",
+                                            fontFamily = MonoFontFamily,
+                                            style = MaterialTheme.typography.labelMedium
                                         )
+                                    }
+                                    DropdownMenu(
+                                        expanded = showBaudMenu,
+                                        onDismissRequest = { showBaudMenu = false }
+                                    ) {
+                                        listOf(9600, 57600, 115200, 230400, 460800, 921600).forEach { rate ->
+                                            DropdownMenuItem(
+                                                text = { Text("$rate baud", fontFamily = MonoFontFamily) },
+                                                onClick = {
+                                                    onChangeBaud(rate)
+                                                    showBaudMenu = false
+                                                }
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -280,7 +299,29 @@ fun MonitorScreen(
                         .weight(1f)
                         .testTag("monitor_search_input")
                 )
-                IconButton(onClick = onClearLogs, modifier = Modifier.testTag("clear_logs_button")) {
+                IconButton(
+                    onClick = {
+                        if (!isPaused) {
+                            pausedSnapshot = logs
+                            isPaused = true
+                        } else {
+                            isPaused = false
+                        }
+                    },
+                    modifier = Modifier.testTag("monitor_pause_button")
+                ) {
+                    Icon(
+                        imageVector = if (isPaused) Icons.Rounded.PlayArrow else Icons.Rounded.Pause,
+                        contentDescription = stringResource(
+                            if (isPaused) R.string.cd_resume_logs else R.string.cd_pause_logs
+                        ),
+                        tint = if (isPaused) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                IconButton(onClick = {
+                    onClearLogs()
+                    pausedSnapshot = emptyList()
+                }, modifier = Modifier.testTag("clear_logs_button")) {
                     Icon(Icons.Rounded.DeleteSweep, stringResource(R.string.cd_clear_logs))
                 }
                 IconButton(
@@ -316,6 +357,18 @@ fun MonitorScreen(
                         label = { Text(lvl.code, fontFamily = MonoFontFamily) }
                     )
                 }
+                if (isPaused) {
+                    FilterChip(
+                        selected = true,
+                        onClick = { isPaused = false },
+                        label = {
+                            Text(
+                                text = if (hiddenWhilePaused > 0) "PAUSED (+$hiddenWhilePaused)" else "PAUSED",
+                                fontFamily = MonoFontFamily
+                            )
+                        }
+                    )
+                }
             }
 
             // Console Viewport
@@ -340,7 +393,7 @@ fun MonitorScreen(
                     if (filteredLogs.isEmpty()) {
                         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                             Text(
-                                text = "Listening on UART... Connect a board to view live ESP_LOG output.",
+                                text = "Listening on serial... Connect a board to view live output.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.padding(20.dp)
@@ -401,7 +454,7 @@ fun MonitorScreen(
                 OutlinedTextField(
                     value = txInput,
                     onValueChange = { txInput = it },
-                    placeholder = { Text("Send UART command...", style = MaterialTheme.typography.bodySmall) },
+                    placeholder = { Text("Send serial command...", style = MaterialTheme.typography.bodySmall) },
                     singleLine = true,
                     textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = MonoFontFamily),
                     modifier = Modifier

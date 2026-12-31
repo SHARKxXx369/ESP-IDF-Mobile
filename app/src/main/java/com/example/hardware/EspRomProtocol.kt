@@ -24,6 +24,7 @@ class EspRomProtocol(
         const val CMD_FLASH_DATA: Byte = 0x03
         const val CMD_FLASH_END: Byte = 0x04
         const val CMD_SYNC: Byte = 0x08
+        const val CMD_WRITE_REG: Byte = 0x09
         const val CMD_READ_REG: Byte = 0x0A
         const val CMD_SPI_SET_PARAMS: Byte = 0x0B
         const val CMD_SPI_ATTACH: Byte = 0x0D
@@ -79,6 +80,22 @@ class EspRomProtocol(
                 chars[i * 2 + 1] = hex[v and 0x0F]
             }
             return String(chars)
+        }
+
+        fun decodeFlashSizeMbFromJedecId(flashId: Long): Int? {
+            if (flashId == 0L || flashId == 0xFFFFFFL) return null
+            val sizeCode = ((flashId shr 16) and 0xFF).toInt()
+            return when (sizeCode) {
+                0x14 -> 1
+                0x15 -> 2
+                0x16 -> 4
+                0x17 -> 8
+                0x18 -> 16
+                0x19 -> 32
+                0x1A -> 64
+                0x1B -> 128
+                else -> null
+            }
         }
 
         fun slipEncode(packet: ByteArray): ByteArray {
@@ -160,6 +177,79 @@ class EspRomProtocol(
             throw IOException("READ_REG error byte=0x${resp.errorByte.toString(16)} (raw=$raw)")
         }
         return resp.value
+    }
+
+    fun writeRegister(address: Long, value: Long, mask: Long = 0xFFFFFFFFL, delayUs: Int = 0) {
+        val data = ByteBuffer.allocate(16).order(ByteOrder.LITTLE_ENDIAN)
+            .putInt(address.toInt())
+            .putInt(value.toInt())
+            .putInt(mask.toInt())
+            .putInt(delayUs)
+            .array()
+        sendCommand(CMD_WRITE_REG, data, 0)
+        val resp = readResponse(CMD_WRITE_REG, 1000)
+            ?: throw IOException("Timed out waiting for WRITE_REG response at 0x${address.toString(16)}")
+        if (resp.statusByte != 0) {
+            val raw = resp.rawBytes.toHexString()
+            throw IOException("WRITE_REG error at 0x${address.toString(16)} (error=0x${resp.errorByte.toString(16)}, raw=$raw)")
+        }
+    }
+
+    /**
+     * Reads the 24-bit JEDEC SPI flash ID (command 0x9F RDID) using ROM READ_REG/WRITE_REG.
+     * Matches esptool.py's run_spiflash_command(0x9F, read_bits=24).
+     */
+    fun readSpiFlashId(target: EspTarget?): Long {
+        val base = when (target) {
+            EspTarget.ESP32 -> 0x3FF42000L
+            EspTarget.ESP32_S2 -> 0x3F402000L
+            EspTarget.ESP32_S3, EspTarget.ESP32_C3 -> 0x60002000L
+            EspTarget.ESP32_C6, EspTarget.ESP32_H2 -> 0x60003000L
+            null -> 0x60002000L
+        }
+        val isClassic = target == EspTarget.ESP32
+        val spiCmdReg = base + 0x00L
+        val spiUsrReg = base + if (isClassic) 0x1CL else 0x18L
+        val spiUsr2Reg = base + if (isClassic) 0x24L else 0x20L
+        val spiMosiDlenReg = base + if (isClassic) 0x28L else 0x24L
+        val spiMisoDlenReg = base + if (isClassic) 0x2CL else 0x28L
+        val spiW0Reg = base + if (isClassic) 0x80L else 0x58L
+
+        val spiCmdUsr = 1L shl 18
+        val spiUsrMiso = 1L shl 28
+        val spiUsrCommand = 1L shl 31
+        val rdidCmd = 0x9FL
+
+        val oldUsr = readRegister(spiUsrReg)
+        val oldUsr2 = readRegister(spiUsr2Reg)
+        try {
+            // Ensure SPI1 is idle before starting transaction
+            waitSpiIdle(spiCmdReg, spiCmdUsr)
+
+            writeRegister(spiUsrReg, spiUsrMiso or spiUsrCommand)
+            writeRegister(spiUsr2Reg, (7L shl 28) or rdidCmd)
+            writeRegister(spiMosiDlenReg, 0L)
+            writeRegister(spiMisoDlenReg, 23L) // 24 bits - 1
+            writeRegister(spiW0Reg, 0L)
+            writeRegister(spiCmdReg, spiCmdUsr)
+
+            waitSpiIdle(spiCmdReg, spiCmdUsr)
+            return readRegister(spiW0Reg) and 0xFFFFFFL
+        } finally {
+            runCatching {
+                writeRegister(spiUsrReg, oldUsr)
+                writeRegister(spiUsr2Reg, oldUsr2)
+            }
+        }
+    }
+
+    private fun waitSpiIdle(spiCmdReg: Long, spiCmdUsr: Long, timeoutMs: Long = 1000L) {
+        val deadline = System.currentTimeMillis() + timeoutMs
+        while (System.currentTimeMillis() < deadline) {
+            if ((readRegister(spiCmdReg) and spiCmdUsr) == 0L) return
+            Thread.sleep(5)
+        }
+        throw IOException("Timed out waiting for SPI flash controller idle")
     }
 
     fun spiAttach() {

@@ -73,6 +73,7 @@ fun CodeEditorPane(
     modifier: Modifier = Modifier
 ) {
     var showAddDialog by remember { mutableStateOf(false) }
+    var showDeleteDialog by remember { mutableStateOf(false) }
     var newFilePath by remember { mutableStateOf("main/sensor.c") }
 
     val snippets = remember(editorState.selectedFilePath) {
@@ -170,7 +171,7 @@ fun CodeEditorPane(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (files.size > 1) {
                         IconButton(
-                            onClick = onDeleteFile,
+                            onClick = { showDeleteDialog = true },
                             modifier = Modifier.testTag("delete_file_button")
                         ) {
                             Icon(
@@ -312,6 +313,28 @@ fun CodeEditorPane(
             },
             dismissButton = {
                 TextButton(onClick = { showAddDialog = false }) { Text("Cancel") }
+            }
+        )
+    }
+
+    if (showDeleteDialog) {
+        AlertDialog(
+            onDismissRequest = { showDeleteDialog = false },
+            title = { Text("Delete file?") },
+            text = { Text("Remove \"${editorState.selectedFilePath}\" from this project?") },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showDeleteDialog = false
+                        onDeleteFile()
+                    },
+                    colors = androidx.compose.material3.ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error
+                    )
+                ) { Text("Delete") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteDialog = false }) { Text("Cancel") }
             }
         )
     }

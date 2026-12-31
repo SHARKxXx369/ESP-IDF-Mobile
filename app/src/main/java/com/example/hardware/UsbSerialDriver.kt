@@ -194,10 +194,15 @@ class UsbSerialDriver(
         this.rts = rts
         val conn = connection ?: return
         when (driverType) {
-            UsbDriverType.CDC_ACM, UsbDriverType.PL2303, UsbDriverType.UNKNOWN -> {
+            UsbDriverType.CDC_ACM, UsbDriverType.UNKNOWN -> {
                 val value = (if (dtr) 0x01 else 0) or (if (rts) 0x02 else 0)
                 val ctrlIdx = controlInterface?.id ?: 0
                 conn.controlTransfer(0x21, 0x22, value, ctrlIdx, null, 0, 500)
+            }
+            UsbDriverType.PL2303 -> {
+                // Prolific PL2303 SET_CONTROL_LINE_STATE always expects wIndex = 0
+                val value = (if (dtr) 0x01 else 0) or (if (rts) 0x02 else 0)
+                conn.controlTransfer(0x21, 0x22, value, 0, null, 0, 500)
             }
             UsbDriverType.CP210X -> {
                 // High byte masks DTR (0x01) and RTS (0x02); low byte sets levels

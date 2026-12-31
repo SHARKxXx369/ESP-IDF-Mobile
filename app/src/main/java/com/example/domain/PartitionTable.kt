@@ -30,17 +30,7 @@ object PartitionTable {
     val dataSubTypes = listOf("nvs", "nvs_keys", "phy", "ota", "spiffs", "littlefs", "fat", "coredump")
 
     fun defaultCsv(flashSizeMb: Int): String = when {
-        flashSizeMb >= 8 -> """
-            |# Name,   Type, SubType, Offset,  Size, Flags
-            |nvs,      data, nvs,     0x9000,  0x6000,
-            |otadata,  data, ota,     0xf000,  0x2000,
-            |phy_init, data, phy,     0x11000, 0x1000,
-            |ota_0,    app,  ota_0,   0x20000, 0x200000,
-            |ota_1,    app,  ota_1,   0x220000, 0x200000,
-            |spiffs,   data, spiffs,  0x420000, 0x3E0000,
-        """.trimMargin() + "\n"
-
-        flashSizeMb == 2 -> """
+        flashSizeMb <= 2 -> """
             |# Name,   Type, SubType, Offset,  Size, Flags
             |nvs,      data, nvs,     0x9000,  0x6000,
             |phy_init, data, phy,     0xf000,  0x1000,
@@ -48,13 +38,59 @@ object PartitionTable {
             |storage,  data, spiffs,  0x190000, 0x70000,
         """.trimMargin() + "\n"
 
-        else -> """
+        flashSizeMb == 4 -> """
             |# Name,   Type, SubType, Offset,  Size, Flags
             |nvs,      data, nvs,     0x9000,  0x6000,
             |phy_init, data, phy,     0xf000,  0x1000,
             |factory,  app,  factory, 0x10000, 0x180000,
             |storage,  data, spiffs,  0x190000, 0x270000,
         """.trimMargin() + "\n"
+
+        flashSizeMb == 8 -> """
+            |# Name,   Type, SubType, Offset,  Size, Flags
+            |nvs,      data, nvs,     0x9000,  0x6000,
+            |phy_init, data, phy,     0xf000,  0x1000,
+            |factory,  app,  factory, 0x10000, 0x300000,
+            |storage,  data, spiffs,  0x310000, 0x4F0000,
+        """.trimMargin() + "\n"
+
+        else -> {
+            val totalBytes = flashSizeMb.toLong() * 1024L * 1024L
+            val factorySize = 0x400000L
+            val storageOffset = 0x10000L + factorySize
+            val storageSize = (totalBytes - storageOffset).coerceAtLeast(0x10000L)
+            """
+                |# Name,   Type, SubType, Offset,  Size, Flags
+                |nvs,      data, nvs,     0x9000,  0x6000,
+                |phy_init, data, phy,     0xf000,  0x1000,
+                |factory,  app,  factory, 0x10000, ${formatHex(factorySize)},
+                |storage,  data, spiffs,  ${formatHex(storageOffset)}, ${formatHex(storageSize)},
+            """.trimMargin() + "\n"
+        }
+    }
+
+    fun recomputeForFlashSize(entries: List<PartitionEntry>, flashSizeMb: Int): List<PartitionEntry> {
+        val totalBytes = flashSizeMb.toLong() * 1024L * 1024L
+        if (entries.isEmpty()) return parseCsv(defaultCsv(flashSizeMb))
+
+        val sorted = entries.sortedBy { it.offset }.toMutableList()
+        val lastIdx = sorted.lastIndex
+        val last = sorted[lastIdx]
+        val isResizableData = last.type == "data" &&
+            last.subType in setOf("spiffs", "littlefs", "fat")
+
+        if (isResizableData && last.offset + DATA_ALIGN < totalBytes) {
+            val newSize = ((totalBytes - last.offset) / DATA_ALIGN) * DATA_ALIGN
+            if (newSize >= 0x10000L) {
+                sorted[lastIdx] = last.copy(size = newSize)
+                if (validate(sorted, flashSizeMb).isEmpty()) {
+                    return sorted
+                }
+            }
+        }
+
+        // Fall back to clean single-factory table for the new flash size when existing layout cannot fit cleanly
+        return parseCsv(defaultCsv(flashSizeMb))
     }
 
     fun parseCsv(csv: String): List<PartitionEntry> {
