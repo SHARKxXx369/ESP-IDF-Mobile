@@ -1,0 +1,6 @@
+{
+  "name": "IDF Studio",
+  "description": "Mobile ESP-IDF project workbench, sdkconfig editor, partition table designer, USB-OTG serial monitor, and ESP32 ROM firmware flasher.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

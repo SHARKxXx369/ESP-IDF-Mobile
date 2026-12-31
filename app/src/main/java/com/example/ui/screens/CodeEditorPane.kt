@@ -1,0 +1,318 @@
+package com.example.ui.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Redo
+import androidx.compose.material.icons.automirrored.rounded.Undo
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Save
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SuggestionChip
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.R
+import com.example.data.local.ProjectFileEntity
+import com.example.domain.EspSnippets
+import com.example.ui.components.SyntaxCodeViewer
+import com.example.ui.theme.MonoFontFamily
+import com.example.ui.viewmodel.EditorState
+
+@Composable
+fun CodeEditorPane(
+    files: List<ProjectFileEntity>,
+    editorState: EditorState,
+    onOpenFile: (ProjectFileEntity) -> Unit,
+    onDraftChange: (String) -> Unit,
+    onInsertSnippet: (String) -> Unit,
+    onUndo: () -> Unit,
+    onRedo: () -> Unit,
+    onTogglePreview: () -> Unit,
+    onSaveFile: () -> Unit,
+    onAddFile: (String) -> Unit,
+    onDeleteFile: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    var showAddDialog by remember { mutableStateOf(false) }
+    var newFilePath by remember { mutableStateOf("main/sensor.c") }
+
+    val snippets = remember(editorState.selectedFilePath) {
+        if (editorState.selectedFilePath.endsWith(".txt") || editorState.selectedFilePath.endsWith(".cmake")) {
+            EspSnippets.cmakeSnippets
+        } else {
+            EspSnippets.cSnippets
+        }
+    }
+
+    Column(modifier = modifier.fillMaxSize()) {
+        // Horizontal file strip
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = 12.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            files.forEach { file ->
+                val selected = file.id == editorState.selectedFileId
+                val shortLabel = if (selected && editorState.isDirty) "${file.relativePath} *" else file.relativePath
+                FilterChip(
+                    selected = selected,
+                    onClick = { onOpenFile(file) },
+                    label = {
+                        Text(
+                            text = shortLabel,
+                            fontFamily = MonoFontFamily,
+                            style = MaterialTheme.typography.labelSmall
+                        )
+                    }
+                )
+            }
+            IconButton(
+                onClick = { showAddDialog = true },
+                modifier = Modifier.testTag("add_file_button")
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Add,
+                    contentDescription = stringResource(R.string.cd_add_file),
+                    tint = MaterialTheme.colorScheme.secondary
+                )
+            }
+        }
+
+        // Toolbar: Undo / Redo / Mode / Delete / Save
+        Surface(
+            color = MaterialTheme.colorScheme.surfaceContainer,
+            modifier = Modifier
+                .fillMaxWidth()
+                .border(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp, vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(
+                        onClick = onUndo,
+                        enabled = editorState.undoStack.isNotEmpty(),
+                        modifier = Modifier.testTag("editor_undo_button")
+                    ) {
+                        Icon(Icons.AutoMirrored.Rounded.Undo, stringResource(R.string.cd_undo), modifier = Modifier.size(20.dp))
+                    }
+                    IconButton(
+                        onClick = onRedo,
+                        enabled = editorState.redoStack.isNotEmpty(),
+                        modifier = Modifier.testTag("editor_redo_button")
+                    ) {
+                        Icon(Icons.AutoMirrored.Rounded.Redo, stringResource(R.string.cd_redo), modifier = Modifier.size(20.dp))
+                    }
+                    IconButton(
+                        onClick = onTogglePreview,
+                        modifier = Modifier.testTag("editor_toggle_preview")
+                    ) {
+                        Icon(
+                            imageVector = if (editorState.isPreviewMode) Icons.Rounded.Edit else Icons.Rounded.Visibility,
+                            contentDescription = stringResource(R.string.cd_toggle_preview),
+                            tint = MaterialTheme.colorScheme.secondary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    Text(
+                        text = if (editorState.isPreviewMode) "Highlighted" else "Editing",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (files.size > 1) {
+                        IconButton(
+                            onClick = onDeleteFile,
+                            modifier = Modifier.testTag("delete_file_button")
+                        ) {
+                            Icon(
+                                Icons.Rounded.DeleteOutline,
+                                stringResource(R.string.cd_delete_file),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
+                    IconButton(
+                        onClick = onSaveFile,
+                        enabled = editorState.isDirty,
+                        modifier = Modifier.testTag("save_file_button")
+                    ) {
+                        Icon(
+                            Icons.Rounded.Save,
+                            stringResource(R.string.cd_save_file),
+                            tint = if (editorState.isDirty) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+            }
+        }
+
+        // Main Code Surface
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .background(MaterialTheme.colorScheme.surfaceContainerLowest)
+                .verticalScroll(rememberScrollState())
+                .horizontalScroll(rememberScrollState())
+                .padding(12.dp)
+        ) {
+            if (editorState.isPreviewMode) {
+                SyntaxCodeViewer(
+                    content = editorState.draftContent,
+                    filePath = editorState.selectedFilePath
+                )
+            } else {
+                val linesCount = editorState.draftContent.count { it == '\n' } + 1
+                Row(modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.width(34.dp)) {
+                        for (i in 1..linesCount) {
+                            Text(
+                                text = i.toString().padStart(3, ' '),
+                                fontFamily = MonoFontFamily,
+                                fontSize = 12.sp,
+                                lineHeight = 18.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
+                            )
+                        }
+                    }
+                    BasicTextField(
+                        value = editorState.draftContent,
+                        onValueChange = onDraftChange,
+                        textStyle = TextStyle(
+                            fontFamily = MonoFontFamily,
+                            fontSize = 12.sp,
+                            lineHeight = 18.sp,
+                            color = MaterialTheme.colorScheme.onSurface
+                        ),
+                        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                        modifier = Modifier
+                            .width(720.dp)
+                            .testTag("code_editor_textfield")
+                    )
+                }
+            }
+        }
+
+        // Snippet Quick-Insert Strip
+        Surface(
+            color = MaterialTheme.colorScheme.surfaceContainer,
+            modifier = Modifier
+                .fillMaxWidth()
+                .border(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "SNIPPETS",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                snippets.forEach { snippet ->
+                    SuggestionChip(
+                        onClick = { onInsertSnippet(snippet.code) },
+                        shape = RoundedCornerShape(6.dp),
+                        label = {
+                            Text(
+                                text = snippet.label,
+                                fontFamily = MonoFontFamily,
+                                style = MaterialTheme.typography.labelSmall
+                            )
+                        }
+                    )
+                }
+            }
+        }
+    }
+
+    if (showAddDialog) {
+        AlertDialog(
+            onDismissRequest = { showAddDialog = false },
+            title = { Text("Add Project File") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "Enter a path relative to the project root (e.g., main/sensor.c or main/config.h).",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    OutlinedTextField(
+                        value = newFilePath,
+                        onValueChange = { newFilePath = it },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onAddFile(newFilePath)
+                        showAddDialog = false
+                    }
+                ) { Text("Create") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showAddDialog = false }) { Text("Cancel") }
+            }
+        )
+    }
+}

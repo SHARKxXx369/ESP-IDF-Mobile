@@ -1,0 +1,49 @@
+<resources>
+    <string name="app_name">IDF Studio</string>
+    <string name="nav_projects">Projects</string>
+    <string name="nav_editor">Editor</string>
+    <string name="nav_monitor">Monitor</string>
+    <string name="nav_flasher">Flasher</string>
+    <string name="nav_tools">Tools</string>
+
+    <string name="cd_hero_banner">ESP32 microcontroller development board on dark workbench</string>
+    <string name="cd_usb_empty">USB-C OTG cable and ESP32 development board illustration</string>
+    <string name="cd_new_project">Create new ESP-IDF project</string>
+    <string name="cd_export_zip">Export project as ZIP archive</string>
+    <string name="cd_import_zip">Import project from ZIP archive</string>
+    <string name="cd_delete_project">Delete project</string>
+    <string name="cd_save_file">Save current file</string>
+    <string name="cd_add_file">Add new file to project</string>
+    <string name="cd_delete_file">Delete file</string>
+    <string name="cd_undo">Undo edit</string>
+    <string name="cd_redo">Redo edit</string>
+    <string name="cd_toggle_preview">Toggle syntax preview</string>
+    <string name="cd_refresh_usb">Refresh USB devices</string>
+    <string name="cd_clear_logs">Clear serial log</string>
+    <string name="cd_export_logs">Export serial log</string>
+    <string name="cd_send_command">Send command over UART</string>
+    <string name="cd_copy_command">Copy command to clipboard</string>
+    <string name="cd_theme_toggle">Toggle theme</string>
+    <string name="cd_add_partition">Add partition entry</string>
+    <string name="cd_auto_align">Auto-align partition offsets</string>
+    <string name="cd_pick_binary">Select firmware binary file</string>
+    <string name="cd_remove_segment">Remove flash segment</string>
+    <string name="cd_close_dialog">Close</string>
+
+    <string name="projects_hero_title">ESP-IDF Workbench</string>
+    <string name="projects_hero_subtitle">Manage firmware trees, sdkconfig, partitions, and real USB-OTG flashing.</string>
+    <string name="action_new_project">New Project</string>
+    <string name="action_import_zip">Import ZIP</string>
+    <string name="action_flash_bin">Flash .bin</string>
+    <string name="action_export_zip">Export ZIP</string>
+    <string name="empty_projects_title">No projects yet</string>
+    <string name="empty_projects_hint">Create a starter ESP-IDF project or import an existing project ZIP archive.</string>
+
+    <string name="usb_no_device_title">No ESP32 USB device detected</string>
+    <string name="usb_no_device_hint">Connect an ESP32 board using a USB-OTG data cable. Supports Espressif native USB, CP210x, CH340/CH343, FTDI, and PL2303.</string>
+    <string name="error_no_active_project">Select or create a project in Projects first.</string>
+    <string name="msg_file_saved">File saved</string>
+    <string name="msg_copied">Copied to clipboard</string>
+    <string name="action_import_build_folder">Import build folder</string>
+    <string name="cd_clear_imported_build">Clear imported build folder metadata</string>
+</resources>
