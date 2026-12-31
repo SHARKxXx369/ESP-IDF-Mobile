@@ -849,6 +849,6 @@ class BuildServerController(
     companion object {
         const val MAX_BUILD_LOG_LINES = 2000
         const val IDF_MOTOR_PACKAGE = "mx.cesar.idfprueba"
-        const val IDF_MOTOR_RELEASE_URL = "https://github.com/SHARKxXx369/idf-entorno/releases/tag/fase1"
+        const val IDF_MOTOR_RELEASE_URL = "https://github.com/SHARKxXx369/Motor-IDF/releases/tag/fase1"
     }
 }
