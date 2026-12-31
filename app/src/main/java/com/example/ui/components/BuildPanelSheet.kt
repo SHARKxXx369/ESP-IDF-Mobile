@@ -41,10 +41,12 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
+import androidx.compose.material3.TabRowDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -133,7 +135,10 @@ fun BuildPanelSheet(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showCancelFlashDialog = false }) {
+                TextButton(
+                    onClick = { showCancelFlashDialog = false },
+                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurfaceVariant)
+                ) {
                     Text("Keep flashing")
                 }
             }
@@ -199,6 +204,10 @@ private fun BuildPanelContent(
             if (state.runState.isActive) {
                 OutlinedButton(
                     onClick = onCancelClicked,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        contentColor = MaterialTheme.colorScheme.onSurface
+                    ),
                     modifier = Modifier.testTag("cancel_build_button")
                 ) {
                     Icon(Icons.Rounded.Cancel, null, modifier = Modifier.size(16.dp))
@@ -334,17 +343,28 @@ private fun BuildPanelContent(
         val problemsCount = state.errors.size + state.warnings.size
         PrimaryTabRow(
             selectedTabIndex = state.activeTabIndex,
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+            contentColor = MaterialTheme.colorScheme.onSurface,
+            indicator = {
+                TabRowDefaults.PrimaryIndicator(
+                    modifier = Modifier.tabIndicatorOffset(state.activeTabIndex, matchContentSize = true),
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+            }
         ) {
             Tab(
                 selected = state.activeTabIndex == 0,
                 onClick = { onSelectTab(0) },
+                selectedContentColor = MaterialTheme.colorScheme.onSurface,
+                unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.testTag("build_tab_problems"),
                 text = { Text("Problems ($problemsCount)") }
             )
             Tab(
                 selected = state.activeTabIndex == 1,
                 onClick = { onSelectTab(1) },
+                selectedContentColor = MaterialTheme.colorScheme.onSurface,
+                unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.testTag("build_tab_log"),
                 text = { Text("Log (${state.logLines.size})") }
             )
@@ -400,11 +420,21 @@ private fun ProblemsList(
             val isError = problem.severity.equals("error", ignoreCase = true) ||
                 problem.severity.equals("fatal", ignoreCase = true)
             val accent = if (isError) MaterialTheme.colorScheme.error else codeColors.warn
+            val cardBg = if (isError) {
+                MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.55f)
+            } else {
+                codeColors.warn.copy(alpha = 0.10f)
+            }
+            val msgColor = if (isError) {
+                MaterialTheme.colorScheme.onErrorContainer
+            } else {
+                MaterialTheme.colorScheme.onSurface
+            }
             val navigable = problem.isNavigable
 
             Surface(
                 shape = RoundedCornerShape(10.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                color = cardBg,
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(10.dp))
@@ -428,7 +458,7 @@ private fun ProblemsList(
                         Text(
                             text = problem.message,
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurface
+                            color = msgColor
                         )
                         val loc = buildString {
                             if (!problem.projectName.isNullOrBlank()) {
@@ -446,7 +476,7 @@ private fun ProblemsList(
                                 text = loc,
                                 fontFamily = MonoFontFamily,
                                 style = MaterialTheme.typography.labelSmall,
-                                color = if (navigable) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurfaceVariant
+                                color = if (navigable) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                     }

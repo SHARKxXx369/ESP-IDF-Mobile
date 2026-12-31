@@ -26,8 +26,8 @@ val PhosphorGreenContainerLight = Color(0xFFDCFCE7)
 val AmberSolder = Color(0xFFCCA700)
 val AmberSolderDark = Color(0xFF9E6A03)
 
-// Reserved strictly for errors & destructive actions (brighter coral-red in dark mode to stay distinct from brand accent)
-val SignalRed = Color(0xFFFF6B6B)
+// Reserved strictly for errors & destructive actions (distinct lighter coral in dark mode)
+val SignalRed = Color(0xFFFF8A80)
 val SignalRedDark = Color(0xFFB3261E)
 
 // VS Code Dark+ Neutral Charcoal Surfaces

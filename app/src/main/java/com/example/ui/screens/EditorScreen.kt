@@ -18,6 +18,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
+import androidx.compose.material3.TabRowDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -146,12 +147,21 @@ fun EditorScreen(
             }
             PrimaryTabRow(
                 selectedTabIndex = tabIndex,
-                containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                contentColor = MaterialTheme.colorScheme.onSurface,
+                indicator = {
+                    TabRowDefaults.PrimaryIndicator(
+                        modifier = Modifier.tabIndicatorOffset(tabIndex, matchContentSize = true),
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
             ) {
                 tabLabels.forEachIndexed { idx, label ->
                     Tab(
                         selected = tabIndex == idx,
                         onClick = { tabIndex = idx },
+                        selectedContentColor = MaterialTheme.colorScheme.onSurface,
+                        unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.testTag("editor_tab_${listOf("code", "sdkconfig.defaults", "partitions")[idx]}"),
                         text = {
                             Text(
@@ -244,6 +254,9 @@ fun EditorScreen(
                     }
                     OutlinedButton(
                         onClick = { onConfirmPartitionResize(false) },
+                        colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(
+                            contentColor = MaterialTheme.colorScheme.onSurface
+                        ),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text("Keep current partitions.csv")
@@ -256,7 +269,12 @@ fun EditorScreen(
                 }
             },
             dismissButton = {
-                TextButton(onClick = onDismissPartitionResize) {
+                TextButton(
+                    onClick = onDismissPartitionResize,
+                    colors = androidx.compose.material3.ButtonDefaults.textButtonColors(
+                        contentColor = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                ) {
                     Text("Cancel")
                 }
             }

@@ -57,7 +57,7 @@ data class BuildPanelUiState(
     val firmwareFromBuildAndRun: Boolean = false,
     val backtraceStatus: BacktraceStatus = BacktraceStatus.NO_MATCHING_FIRMWARE,
     val awaitingBoardToFlash: Boolean = false,
-    val termuxInstalled: Boolean = false,
+    val idfMotorInstalled: Boolean = false,
     val isPairing: Boolean = false,
     val pairingError: String? = null,
     val decodedBacktraces: Map<Long, List<DecodeFrame>> = emptyMap(),
@@ -111,7 +111,7 @@ class BuildServerController(
     private val onSaveDraftBeforeBuild: suspend () -> Unit
 ) {
     private val _state = MutableStateFlow(
-        BuildPanelUiState(termuxInstalled = checkTermuxInstalled())
+        BuildPanelUiState(idfMotorInstalled = checkIdfMotorInstalled())
     )
     val state: StateFlow<BuildPanelUiState> = _state.asStateFlow()
 
@@ -136,28 +136,28 @@ class BuildServerController(
         scope.launch { refreshHealth() }
     }
 
-    fun checkTermuxInstalled(): Boolean = try {
-        appContext.packageManager.getPackageInfo("com.termux", PackageManager.PackageInfoFlags.of(0))
+    fun checkIdfMotorInstalled(): Boolean = try {
+        appContext.packageManager.getPackageInfo(IDF_MOTOR_PACKAGE, PackageManager.PackageInfoFlags.of(0))
         true
     } catch (_: Throwable) {
         try {
             @Suppress("DEPRECATION")
-            appContext.packageManager.getPackageInfo("com.termux", 0)
+            appContext.packageManager.getPackageInfo(IDF_MOTOR_PACKAGE, 0)
             true
         } catch (_: Throwable) {
             false
         }
     }
 
-    fun refreshTermuxInstalled() {
-        _state.value = _state.value.copy(termuxInstalled = checkTermuxInstalled())
+    fun refreshIdfMotorInstalled() {
+        _state.value = _state.value.copy(idfMotorInstalled = checkIdfMotorInstalled())
     }
 
     fun setAssistantVisible(visible: Boolean) {
         assistantHealthJob?.cancel()
         assistantHealthJob = null
         if (!visible) return
-        refreshTermuxInstalled()
+        refreshIdfMotorInstalled()
         assistantHealthJob = scope.launch {
             while (isActive) {
                 val status = refreshHealth()
@@ -192,7 +192,7 @@ class BuildServerController(
     }
 
     suspend fun refreshHealth(): ServerStatus {
-        val termux = checkTermuxInstalled()
+        val idfMotor = checkIdfMotorInstalled()
         val token = tokenStore.getToken()
         val result = client.health(token)
         val status = result.fold(
@@ -223,7 +223,7 @@ class BuildServerController(
                 }
             }
         )
-        _state.value = _state.value.copy(serverStatus = status, termuxInstalled = termux)
+        _state.value = _state.value.copy(serverStatus = status, idfMotorInstalled = idfMotor)
         return status
     }
 
@@ -335,7 +335,7 @@ class BuildServerController(
                         failFlow("Session expired (401). Please pair again.")
                     } else {
                         _state.value = _state.value.copy(serverStatus = ServerStatus.Off)
-                        failFlow("Build server is offline. Start idf-server in Termux and retry.")
+                        failFlow("Build server is offline. Open IDF Motor, tap \"Encender motor\", and retry.")
                     }
                     return@launch
                 }
@@ -819,5 +819,7 @@ class BuildServerController(
 
     companion object {
         const val MAX_BUILD_LOG_LINES = 2000
+        const val IDF_MOTOR_PACKAGE = "mx.cesar.idfprueba"
+        const val IDF_MOTOR_RELEASE_URL = "https://github.com/SHARKxXx369/idf-entorno/releases/tag/fase12"
     }
 }

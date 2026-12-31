@@ -406,7 +406,7 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
 
     fun onAppForeground() {
         buildController.onAppResume()
-        buildController.refreshTermuxInstalled()
+        buildController.refreshIdfMotorInstalled()
     }
 
     fun setShowBuildPanel(visible: Boolean) {

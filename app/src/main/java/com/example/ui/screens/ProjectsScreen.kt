@@ -185,7 +185,7 @@ fun ProjectsScreen(
                             Icon(
                                 imageVector = Icons.Rounded.Code,
                                 contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(36.dp)
                             )
                             Text(
@@ -289,7 +289,10 @@ fun ProjectsScreen(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { pendingDelete = null }) { Text("Cancel") }
+                TextButton(
+                    onClick = { pendingDelete = null },
+                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurfaceVariant)
+                ) { Text("Cancel") }
             }
         )
     }
@@ -432,6 +435,7 @@ private fun HeroBannerCard(
                 OutlinedButton(
                     onClick = onOpenFlasher,
                     shape = RoundedCornerShape(6.dp),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
                     modifier = Modifier
                         .weight(0.9f)
                         .testTag("quick_flasher_button"),
@@ -492,7 +496,7 @@ private fun ProjectCard(
                 ) {
                     ChipTargetBadge(
                         label = target.displayName,
-                        accent = if (isActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondary
+                        accent = if (isActive) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Text(
                         text = "${project.flashSizeMb} MB",
@@ -774,6 +778,7 @@ private fun NewProjectSheetContent(
         ) {
             OutlinedButton(
                 onClick = onCancel,
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
                 modifier = Modifier.weight(1f)
             ) {
                 Text("Cancel")

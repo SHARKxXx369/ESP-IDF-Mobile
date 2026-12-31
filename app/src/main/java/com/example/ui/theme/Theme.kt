@@ -64,9 +64,9 @@ private val DarkColorScheme = darkColorScheme(
     outline = VscOutline,
     outlineVariant = VscOutlineVariant,
     error = SignalRed,
-    onError = Color(0xFF3B0004),
-    errorContainer = Color(0xFF521419),
-    onErrorContainer = Color(0xFFFFC7C4)
+    onError = Color(0xFF410002),
+    errorContainer = Color(0xFF4F1D1E),
+    onErrorContainer = Color(0xFFFFDAD6)
 )
 
 private val LightColorScheme = lightColorScheme(
@@ -97,8 +97,8 @@ private val LightColorScheme = lightColorScheme(
     outlineVariant = OutlineVariantLight,
     error = SignalRedDark,
     onError = Color.White,
-    errorContainer = Color(0xFFFFDAD6),
-    onErrorContainer = Color(0xFF410002)
+    errorContainer = Color(0xFFFCE8E6),
+    onErrorContainer = Color(0xFF5F110E)
 )
 
 // Crisp minimalist IDE geometry (VS Code / Eclipse proportions)

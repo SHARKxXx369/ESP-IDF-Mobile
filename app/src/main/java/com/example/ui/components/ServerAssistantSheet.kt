@@ -1,6 +1,9 @@
 package com.example.ui.components
 
+import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.net.Uri
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -18,16 +21,17 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -44,11 +48,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -57,12 +59,13 @@ import com.example.domain.ServerStatus
 import com.example.hardware.AttachedUsbDevice
 import com.example.ui.theme.LocalCodeColors
 import com.example.ui.theme.MonoFontFamily
+import com.example.ui.viewmodel.BuildServerController
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ServerAssistantSheet(
     serverStatus: ServerStatus,
-    termuxInstalled: Boolean,
+    idfMotorInstalled: Boolean,
     usbDevices: List<AttachedUsbDevice>,
     isPairing: Boolean,
     pairingError: String?,
@@ -73,13 +76,23 @@ fun ServerAssistantSheet(
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val context = LocalContext.current
-    val clipboard = LocalClipboardManager.current
     val codeColors = LocalCodeColors.current
     var pairingCode by remember { mutableStateOf("") }
 
     val serverResponding = serverStatus !is ServerStatus.Off
     val isPaired = serverStatus is ServerStatus.Connected || serverStatus is ServerStatus.Building
     val boardDetected = usbDevices.any { it.isKnownBridge }
+
+    val openDownloadPage: () -> Unit = {
+        val downloadErrorMsg = context.getString(R.string.msg_idf_motor_download_failed)
+        try {
+            val viewIntent = Intent(Intent.ACTION_VIEW, Uri.parse(BuildServerController.IDF_MOTOR_RELEASE_URL))
+            viewIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            context.startActivity(viewIntent)
+        } catch (_: ActivityNotFoundException) {
+            onNotify(downloadErrorMsg)
+        }
+    }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -121,9 +134,13 @@ fun ServerAssistantSheet(
             ) {
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     WizardCheckRow(
-                        label = "Termux installed",
-                        detail = if (termuxInstalled) "com.termux detected" else "Install Termux to run idf-server",
-                        verified = termuxInstalled
+                        label = "IDF Motor installed",
+                        detail = if (idfMotorInstalled) {
+                            "${BuildServerController.IDF_MOTOR_PACKAGE} detected"
+                        } else {
+                            "Install IDF Motor to run the build server"
+                        },
+                        verified = idfMotorInstalled
                     )
                     WizardCheckRow(
                         label = "Server responding",
@@ -137,7 +154,11 @@ fun ServerAssistantSheet(
                     )
                     WizardCheckRow(
                         label = "Paired",
-                        detail = if (isPaired) "Bearer token accepted" else "Enter the 6-digit code shown by idf-server",
+                        detail = if (isPaired) {
+                            "Bearer token accepted"
+                        } else {
+                            "Enter the 6-digit code shown by IDF Motor"
+                        },
                         verified = isPaired
                     )
                     WizardCheckRow(
@@ -154,33 +175,52 @@ fun ServerAssistantSheet(
 
             // Actions when server is Off
             if (serverStatus is ServerStatus.Off) {
-                val copiedMsg = stringResource(R.string.msg_idf_server_copied)
-                val notInstalledMsg = stringResource(R.string.msg_termux_not_installed)
-                Button(
-                    onClick = {
-                        clipboard.setText(AnnotatedString("idf-server"))
-                        val launchIntent: Intent? = context.packageManager.getLaunchIntentForPackage("com.termux")
-                        if (launchIntent != null) {
-                            launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                            context.startActivity(launchIntent)
-                            onNotify(copiedMsg)
-                        } else {
-                            onNotify(notInstalledMsg)
-                        }
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("open_termux_button")
-                ) {
-                    Icon(Icons.Rounded.ContentCopy, null, modifier = Modifier.size(18.dp))
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(stringResource(R.string.action_copy_and_open_termux))
+                if (idfMotorInstalled) {
+                    val openedMsg = stringResource(R.string.msg_idf_motor_opened)
+                    val notInstalledMsg = stringResource(R.string.msg_idf_motor_not_installed)
+                    Button(
+                        onClick = {
+                            val launchIntent: Intent? = context.packageManager
+                                .getLaunchIntentForPackage(BuildServerController.IDF_MOTOR_PACKAGE)
+                            if (launchIntent != null) {
+                                launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                context.startActivity(launchIntent)
+                                onNotify(openedMsg)
+                            } else {
+                                onNotify(notInstalledMsg)
+                                openDownloadPage()
+                            }
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("open_idf_motor_button")
+                    ) {
+                        Icon(Icons.AutoMirrored.Rounded.OpenInNew, null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(stringResource(R.string.action_open_idf_motor))
+                    }
+                    Text(
+                        text = "Open IDF Motor, tap \"Encender motor\", then return here and enter the 6-digit code. This screen checks http://127.0.0.1:8765 every 2 seconds.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                } else {
+                    Button(
+                        onClick = openDownloadPage,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("download_idf_motor_button")
+                    ) {
+                        Icon(Icons.Rounded.Download, null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(stringResource(R.string.action_download_idf_motor))
+                    }
+                    Text(
+                        text = "Install IDF Motor (${BuildServerController.IDF_MOTOR_PACKAGE}) from:\n${BuildServerController.IDF_MOTOR_RELEASE_URL}\nThen open it, tap \"Encender motor\", and return here to enter the 6-digit code.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
-                Text(
-                    text = "Paste \"idf-server\" in Termux and press Enter. This screen retries /health automatically every 2 seconds.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
             }
 
             // 6-digit pairing code entry when Unpaired
@@ -192,7 +232,7 @@ fun ServerAssistantSheet(
                 ) {
                     Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text(
-                            text = "Pair with idf-server",
+                            text = "Pair with IDF Motor",
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.SemiBold
                         )
@@ -232,11 +272,35 @@ fun ServerAssistantSheet(
                         }
                         val err = pairingError ?: serverStatus.errorMessage
                         if (!err.isNullOrBlank()) {
-                            Text(
-                                text = err,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.error
-                            )
+                            Surface(
+                                shape = MaterialTheme.shapes.small,
+                                color = MaterialTheme.colorScheme.errorContainer,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .border(
+                                        1.dp,
+                                        MaterialTheme.colorScheme.error.copy(alpha = 0.45f),
+                                        MaterialTheme.shapes.small
+                                    )
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.Top,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.ErrorOutline,
+                                        contentDescription = "Error",
+                                        tint = MaterialTheme.colorScheme.error,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Text(
+                                        text = err,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onErrorContainer
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -268,42 +332,18 @@ fun ServerAssistantSheet(
                 }
             }
 
-            // Retry button
+            // Neutral retry button
             OutlinedButton(
                 onClick = onRetryHealth,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                colors = ButtonDefaults.outlinedButtonColors(
+                    contentColor = MaterialTheme.colorScheme.onSurface
+                ),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Icon(Icons.Rounded.Refresh, null, modifier = Modifier.size(18.dp))
                 Spacer(modifier = Modifier.width(6.dp))
                 Text("Check server now")
-            }
-
-            // signal 9 guide
-            Surface(
-                shape = MaterialTheme.shapes.medium,
-                color = codeColors.warn.copy(alpha = 0.1f),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .border(1.dp, codeColors.warn.copy(alpha = 0.4f), MaterialTheme.shapes.medium)
-            ) {
-                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Icon(Icons.Rounded.WarningAmber, null, tint = codeColors.warn, modifier = Modifier.size(18.dp))
-                        Text(
-                            text = "If Termux closes with \"signal 9\"",
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                    Text(
-                        text = "1. Android Developer Options → Disable child process restrictions.\n2. App Info → Termux → Battery → Unrestricted.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
             }
 
             Spacer(modifier = Modifier.height(4.dp))

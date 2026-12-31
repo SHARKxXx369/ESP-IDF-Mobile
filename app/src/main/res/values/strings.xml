@@ -54,13 +54,15 @@
     <string name="action_clean_build">Clean build</string>
     <string name="action_cancel_build">Cancel</string>
     <string name="action_flash_now">Flash now</string>
-    <string name="action_copy_and_open_termux">Copy \"idf-server\" &amp; open Termux</string>
+    <string name="action_open_idf_motor">Open IDF Motor</string>
+    <string name="action_download_idf_motor">Download IDF Motor</string>
     <string name="action_pair_server">Pair</string>
     <string name="action_open_build_panel">Build Panel</string>
     <string name="cd_server_status">Build server status</string>
     <string name="cd_build_options">Build options menu</string>
     <string name="cd_copy_build_log">Copy build log</string>
     <string name="msg_compiled_connect_board">Compiled. Connect your board to flash.</string>
-    <string name="msg_idf_server_copied">Copied idf-server. Paste it in Termux and press Enter.</string>
-    <string name="msg_termux_not_installed">Termux is not installed. Command idf-server copied to clipboard.</string>
+    <string name="msg_idf_motor_opened">Opened IDF Motor. Tap \"Encender motor\" and return here.</string>
+    <string name="msg_idf_motor_not_installed">IDF Motor is not installed. Download it from the GitHub release.</string>
+    <string name="msg_idf_motor_download_failed">Could not open the download link in a browser.</string>
 </resources>

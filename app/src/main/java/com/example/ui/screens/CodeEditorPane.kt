@@ -143,7 +143,7 @@ fun CodeEditorPane(
                             .fillMaxWidth()
                             .height(2.dp)
                             .background(
-                                if (selected) MaterialTheme.colorScheme.primary
+                                if (selected) MaterialTheme.colorScheme.onSurface
                                 else androidx.compose.ui.graphics.Color.Transparent
                             )
                     )
@@ -280,7 +280,7 @@ fun CodeEditorPane(
                                 val numColor = when {
                                     isErr == true -> MaterialTheme.colorScheme.error
                                     isErr == false -> com.example.ui.theme.LocalCodeColors.current.warn
-                                    editorState.highlightLine == i -> MaterialTheme.colorScheme.primary
+                                    editorState.highlightLine == i -> MaterialTheme.colorScheme.onBackground
                                     else -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
                                 }
                                 Text(
@@ -386,7 +386,12 @@ fun CodeEditorPane(
                 ) { Text("Create") }
             },
             dismissButton = {
-                TextButton(onClick = { showAddDialog = false }) { Text("Cancel") }
+                TextButton(
+                    onClick = { showAddDialog = false },
+                    colors = androidx.compose.material3.ButtonDefaults.textButtonColors(
+                        contentColor = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                ) { Text("Cancel") }
             }
         )
     }
@@ -408,7 +413,12 @@ fun CodeEditorPane(
                 ) { Text("Delete") }
             },
             dismissButton = {
-                TextButton(onClick = { showDeleteDialog = false }) { Text("Cancel") }
+                TextButton(
+                    onClick = { showDeleteDialog = false },
+                    colors = androidx.compose.material3.ButtonDefaults.textButtonColors(
+                        contentColor = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                ) { Text("Cancel") }
             }
         )
     }

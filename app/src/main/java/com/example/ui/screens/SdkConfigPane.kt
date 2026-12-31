@@ -224,7 +224,7 @@ private fun ChoiceGroupCard(
                     text = selectedOption,
                     fontFamily = MonoFontFamily,
                     style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.primary
+                    color = MaterialTheme.colorScheme.onSurface
                 )
             }
             Spacer(modifier = Modifier.height(10.dp))
@@ -301,7 +301,7 @@ private fun SdkConfigCard(
                             },
                             fontFamily = MonoFontFamily,
                             style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.primary
+                            color = MaterialTheme.colorScheme.onSurface
                         )
                     }
                 }

@@ -340,7 +340,12 @@ fun PartitionTablePane(
                     ) { Text("Delete") }
                 },
                 dismissButton = {
-                    TextButton(onClick = { pendingDeleteIndex = null }) { Text("Cancel") }
+                    TextButton(
+                        onClick = { pendingDeleteIndex = null },
+                        colors = androidx.compose.material3.ButtonDefaults.textButtonColors(
+                            contentColor = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    ) { Text("Cancel") }
                 }
             )
         }
@@ -447,7 +452,12 @@ private fun AddPartitionDialog(
             ) { Text("Add") }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
+            TextButton(
+                onClick = onDismiss,
+                colors = androidx.compose.material3.ButtonDefaults.textButtonColors(
+                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            ) { Text("Cancel") }
         }
     )
 }

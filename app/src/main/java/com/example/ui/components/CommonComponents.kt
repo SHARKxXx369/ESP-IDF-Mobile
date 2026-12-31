@@ -51,7 +51,7 @@ import com.example.ui.theme.SemanticCodeColors
 @Composable
 fun ChipTargetBadge(
     label: String,
-    accent: Color = MaterialTheme.colorScheme.primary,
+    accent: Color = MaterialTheme.colorScheme.onSurfaceVariant,
     modifier: Modifier = Modifier
 ) {
     Surface(
@@ -267,15 +267,15 @@ fun SyntaxCodeViewer(
             val problemIsError = problemLines[lineNumber]
             val isJumpTarget = highlightLine == lineNumber
             val rowBg = when {
-                problemIsError == true -> MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.42f)
+                problemIsError == true -> MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.50f)
                 problemIsError == false -> codeColors.warn.copy(alpha = 0.14f)
-                isJumpTarget -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
+                isJumpTarget -> MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.70f)
                 else -> Color.Transparent
             }
             val numColor = when {
                 problemIsError == true -> MaterialTheme.colorScheme.error
                 problemIsError == false -> codeColors.warn
-                isJumpTarget -> MaterialTheme.colorScheme.primary
+                isJumpTarget -> MaterialTheme.colorScheme.onBackground
                 else -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
             }
             Row(

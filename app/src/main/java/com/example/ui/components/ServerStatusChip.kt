@@ -12,13 +12,17 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
@@ -119,33 +123,64 @@ fun ServerStatusBar(
             }
 
             if (showPanelButton) {
-                TextButton(
-                    onClick = onOpenBuildPanel,
-                    modifier = Modifier.testTag("open_build_panel_button")
-                ) {
-                    val accent = when {
-                        runState is BuildRunState.Failed -> MaterialTheme.colorScheme.error
-                        awaitingBoardToFlash -> codeColors.ok
-                        else -> MaterialTheme.colorScheme.primary
+                val isFailed = runState is BuildRunState.Failed
+                if (isFailed) {
+                    Surface(
+                        shape = RoundedCornerShape(6.dp),
+                        color = MaterialTheme.colorScheme.errorContainer,
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .border(
+                                1.dp,
+                                MaterialTheme.colorScheme.error.copy(alpha = 0.45f),
+                                RoundedCornerShape(6.dp)
+                            )
+                            .clickable(onClick = onOpenBuildPanel)
+                            .testTag("open_build_panel_button")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.ErrorOutline,
+                                contentDescription = stringResource(R.string.action_open_build_panel),
+                                tint = MaterialTheme.colorScheme.error,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Text(
+                                text = "Problems",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onErrorContainer,
+                                maxLines = 1
+                            )
+                        }
                     }
-                    Icon(
-                        imageVector = Icons.Rounded.Build,
-                        contentDescription = stringResource(R.string.action_open_build_panel),
-                        tint = accent,
-                        modifier = Modifier.size(14.dp)
-                    )
-                    Spacer(modifier = Modifier.width(5.dp))
-                    Text(
-                        text = when {
-                            awaitingBoardToFlash -> "Flash ready"
-                            runState is BuildRunState.Failed -> "Problems"
-                            runState.isActive -> "Output"
-                            else -> stringResource(R.string.action_open_build_panel)
-                        },
-                        style = MaterialTheme.typography.labelMedium,
-                        color = accent,
-                        maxLines = 1
-                    )
+                } else {
+                    TextButton(
+                        onClick = onOpenBuildPanel,
+                        modifier = Modifier.testTag("open_build_panel_button")
+                    ) {
+                        val accent = if (awaitingBoardToFlash) codeColors.ok else MaterialTheme.colorScheme.onSurface
+                        Icon(
+                            imageVector = Icons.Rounded.Build,
+                            contentDescription = stringResource(R.string.action_open_build_panel),
+                            tint = accent,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Spacer(modifier = Modifier.width(5.dp))
+                        Text(
+                            text = when {
+                                awaitingBoardToFlash -> "Flash ready"
+                                runState.isActive -> "Output"
+                                else -> stringResource(R.string.action_open_build_panel)
+                            },
+                            style = MaterialTheme.typography.labelMedium,
+                            color = accent,
+                            maxLines = 1
+                        )
+                    }
                 }
             }
         }

@@ -8,7 +8,7 @@
         android:required="false" />
 
     <queries>
-        <package android:name="com.termux" />
+        <package android:name="mx.cesar.idfprueba" />
     </queries>
 
     <application

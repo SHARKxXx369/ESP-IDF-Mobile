@@ -223,6 +223,7 @@ fun MonitorScreen(
                                     OutlinedButton(
                                         onClick = { showBaudMenu = true },
                                         shape = RoundedCornerShape(6.dp),
+                                        colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
                                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
                                         modifier = Modifier.testTag("baud_rate_button")
                                     ) {
@@ -652,6 +653,7 @@ fun MonitorScreen(
                             else -> "\r\n"
                         }
                     },
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
                     contentPadding = PaddingValues(horizontal = 8.dp),
                     shape = RoundedCornerShape(8.dp)
                 ) {
