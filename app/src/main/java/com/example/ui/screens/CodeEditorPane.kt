@@ -304,22 +304,25 @@ fun CodeEditorPane(
                 .testTag("code_area")
                 .background(MaterialTheme.colorScheme.surfaceContainerLowest)
         ) {
-            val editorMinWidth = (maxWidth - 76.dp).coerceAtLeast(680.dp)
+            // Viewport of the code: padding, numbers, divider and gap take 73 dp.
+            val editorMinWidth = (maxWidth - 73.dp).coerceAtLeast(0.dp)
+            val hScrollState = rememberScrollState()
             val viewportHeight = constraints.maxHeight
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .verticalScroll(vScrollState)
-                    .horizontalScroll(rememberScrollState())
                     .padding(12.dp)
             ) {
                 if (editorState.isPreviewMode) {
-                    SyntaxCodeViewer(
-                        content = editorState.draftContent,
-                        filePath = editorState.selectedFilePath,
-                        problemLines = activeProblemLines,
-                        highlightLine = editorState.highlightLine
-                    )
+                    Box(Modifier.horizontalScroll(hScrollState)) {
+                        SyntaxCodeViewer(
+                            content = editorState.draftContent,
+                            filePath = editorState.selectedFilePath,
+                            problemLines = activeProblemLines,
+                            highlightLine = editorState.highlightLine
+                        )
+                    }
                 } else {
                     val linesCount = editorState.draftContent.count { it == '\n' } + 1
                     val codeStyle = TextStyle(fontFamily = MonoFontFamily, fontSize = 12.sp, lineHeight = 18.sp)
@@ -371,22 +374,25 @@ fun CodeEditorPane(
                                 .background(MaterialTheme.colorScheme.outlineVariant)
                         )
                         Spacer(modifier = Modifier.width(10.dp))
-                        BasicTextField(
-                            value = value,
-                            onValueChange = {
-                                field = it
-                                if (it.text != editorState.draftContent) onDraftChange(it.text)
-                            },
-                            textStyle = codeStyle.copy(color = MaterialTheme.colorScheme.onSurface),
-                            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                            onTextLayout = { layout = it },
-                            // Only a minimum width: long lines scroll sideways instead of wrapping.
-                            modifier = Modifier
-                                .widthIn(min = editorMinWidth)
-                                .bringIntoViewRequester(cursor)
-                                .onFocusChanged { focused = it.isFocused }
-                                .testTag("code_editor_textfield")
-                        )
+                        // Only the code scrolls sideways; the numbers stay put.
+                        Box(Modifier.weight(1f).horizontalScroll(hScrollState)) {
+                            BasicTextField(
+                                value = value,
+                                onValueChange = {
+                                    field = it
+                                    if (it.text != editorState.draftContent) onDraftChange(it.text)
+                                },
+                                textStyle = codeStyle.copy(color = MaterialTheme.colorScheme.onSurface),
+                                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                                onTextLayout = { layout = it },
+                                // Only a minimum width: long lines scroll sideways instead of wrapping.
+                                modifier = Modifier
+                                    .widthIn(min = editorMinWidth)
+                                    .bringIntoViewRequester(cursor)
+                                    .onFocusChanged { focused = it.isFocused }
+                                    .testTag("code_editor_textfield")
+                            )
+                        }
                     }
                 }
             }
