@@ -12,6 +12,7 @@ import com.example.domain.BacktraceParser
 import com.example.domain.BacktraceStatus
 import com.example.domain.BuildArtifactExtractor
 import com.example.domain.BuildMode
+import com.example.domain.ConsoleConfig
 import com.example.domain.BuildPollRetryPolicy
 import com.example.domain.BuildProblem
 import com.example.domain.BuildProgress
@@ -353,6 +354,8 @@ class BuildServerController(
                     serverStatus = ServerStatus.Connected(health.idfVersion, health.targets.orEmpty(), health.serverVersion, health.busy)
                 )
 
+                enableUartConsoleIfNeeded(project.id)
+
                 // 3. Create ZIP in memory (reusing ProjectZipManager) and upload ALL files
                 val projectFiles = repo.getFiles(project.id).map { it.relativePath to it.content }
                 if (projectFiles.isEmpty()) {
@@ -405,6 +408,19 @@ class BuildServerController(
                 failFlow(e.message ?: "Build failed.")
             }
         }
+    }
+
+    /** A board on a UART bridge shows nothing if the project logs only to native USB. */
+    private suspend fun enableUartConsoleIfNeeded(projectId: Long) {
+        val boards = usbManager.devices.value.filter { it.isKnownBridge }
+        if (boards.isEmpty() || boards.any { it.isNativeUsb }) return
+        val defaults = repo.getFiles(projectId).firstOrNull { it.relativePath == "sdkconfig.defaults" } ?: return
+        val updated = ConsoleConfig.enableUart(defaults.content) ?: return
+        repo.saveFileByPath(projectId, "sdkconfig.defaults", updated)
+        appendBuildLog(
+            "[IDF Studio] ${boards.first().chipLabel} uses UART0, but this project logged only to native USB. " +
+                "sdkconfig.defaults now logs to both."
+        )
     }
 
     private suspend fun runPollingAndFinalize(

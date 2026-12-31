@@ -243,7 +243,8 @@ class UsbSerialManager(private val context: Context) {
     fun connect(
         target: AttachedUsbDevice,
         baud: Int = _baudRate.value,
-        touchControlLines: Boolean = true
+        touchControlLines: Boolean = true,
+        resetAfterOpen: Boolean = false
     ) {
         if (_isExclusiveFlashActive.value) {
             _statusMessage.value = "USB port is busy flashing or probing. Please wait."
@@ -275,6 +276,7 @@ class UsbSerialManager(private val context: Context) {
                 val lineNote = if (touchControlLines) "" else " (DTR/RTS unchanged)"
                 appendSystemLog(SerialLogLevel.INFO, "USB", "Opened ${target.chipLabel} $openDetail$lineNote")
                 startReaderLoop(driver)
+                if (resetAfterOpen) driver.pulseReset()
             } catch (e: Exception) {
                 _statusMessage.value = e.message ?: "Failed to open serial port."
                 appendSystemLog(SerialLogLevel.ERROR, "USB", e.message ?: "Open failed")

@@ -173,7 +173,13 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
                     val dev = usbManager.devices.value.firstOrNull { it.hasPermission && it.isKnownBridge }
                     if (dev != null) {
                         reconnectingAfterFlash = false
-                        usbManager.connect(dev, touchControlLines = false)
+                        // A bridge stays connected through a reset: restart now that we are listening, so
+                        // the boot messages are not lost (idf.py monitor does the same).
+                        usbManager.connect(
+                            dev,
+                            touchControlLines = false,
+                            resetAfterOpen = rebooted && !dev.isNativeUsb
+                        )
                     }
                 }
             }

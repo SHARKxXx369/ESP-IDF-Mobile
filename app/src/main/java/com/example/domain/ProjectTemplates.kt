@@ -538,7 +538,7 @@ object ProjectTemplates {
             |$logLevelBlock
             |CONFIG_LOG_COLORS=y
             |CONFIG_LOG_TIMESTAMP_SOURCE_RTOS=y
-            |${if (target.hasNativeUsb) "CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG=y" else "# CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG is not set"}
+            |${ConsoleConfig.linesFor(target).joinToString("\n")}
             |
             |# Wi-Fi
             |${if (wifiEnabled) "CONFIG_ESP_WIFI_ENABLED=y" else "# CONFIG_ESP_WIFI_ENABLED is not set"}
