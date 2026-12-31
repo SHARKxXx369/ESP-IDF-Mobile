@@ -51,16 +51,13 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -75,6 +72,7 @@ import com.example.hardware.SerialLogLevel
 import com.example.hardware.SerialLogLine
 import com.example.ui.components.NoUsbDeviceEmptyState
 import com.example.ui.components.StatusLed
+import com.example.ui.components.rememberFollowTail
 import com.example.ui.theme.LocalCodeColors
 import com.example.ui.theme.MonoFontFamily
 
@@ -126,32 +124,7 @@ fun MonitorScreen(
     }
 
     val listState = rememberLazyListState()
-    val coroutineScope = rememberCoroutineScope()
-    var autoScrollEnabled by remember { mutableStateOf(true) }
-
-    val isAtBottom by remember {
-        derivedStateOf {
-            val info = listState.layoutInfo
-            val lastVisible = info.visibleItemsInfo.lastOrNull()?.index ?: return@derivedStateOf true
-            lastVisible >= info.totalItemsCount - 2
-        }
-    }
-
-    // Pause autoscroll when user scrolls up; resume automatically when back at bottom
-    LaunchedEffect(listState.isScrollInProgress, isAtBottom) {
-        if (listState.isScrollInProgress && !isAtBottom) {
-            autoScrollEnabled = false
-        } else if (isAtBottom) {
-            autoScrollEnabled = true
-        }
-    }
-
-    val lastVisibleId = filteredLogs.lastOrNull()?.id
-    LaunchedEffect(lastVisibleId, isPaused, autoScrollEnabled) {
-        if (!isPaused && autoScrollEnabled && filteredLogs.isNotEmpty()) {
-            listState.animateScrollToItem(filteredLogs.lastIndex)
-        }
-    }
+    val tail = rememberFollowTail(listState, filteredLogs, enabled = !isPaused)
 
     val isNativeUsbDevice = (connectedDevice ?: devices.firstOrNull())?.isNativeUsb == true
 
@@ -444,15 +417,10 @@ fun MonitorScreen(
                             )
                         }
                     )
-                } else if (!autoScrollEnabled && filteredLogs.isNotEmpty()) {
+                } else if (!tail.following && filteredLogs.isNotEmpty()) {
                     FilterChip(
                         selected = true,
-                        onClick = {
-                            autoScrollEnabled = true
-                            coroutineScope.launch {
-                                listState.animateScrollToItem(filteredLogs.lastIndex)
-                            }
-                        },
+                        onClick = { tail.following = true },
                         label = {
                             Text("Jump to latest", fontFamily = MonoFontFamily)
                         }
@@ -491,7 +459,7 @@ fun MonitorScreen(
                     } else {
                         LazyColumn(
                             state = listState,
-                            modifier = Modifier.fillMaxSize(),
+                            modifier = Modifier.fillMaxSize().nestedScroll(tail.connection),
                             contentPadding = PaddingValues(10.dp),
                             verticalArrangement = Arrangement.spacedBy(3.dp)
                         ) {

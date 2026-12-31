@@ -59,6 +59,7 @@ import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.data.local.ProjectFileEntity
 import com.example.domain.EspSnippets
+import com.example.domain.ProjectPaths
 import com.example.ui.components.SyntaxCodeViewer
 import com.example.ui.theme.MonoFontFamily
 import com.example.ui.viewmodel.EditorState
@@ -98,6 +99,7 @@ fun CodeEditorPane(
         }
     }
 
+    val tabLabels = remember(files) { ProjectPaths.tabLabels(files.map { it.relativePath }) }
     val snippets = remember(editorState.selectedFilePath) {
         if (editorState.selectedFilePath.endsWith(".txt") || editorState.selectedFilePath.endsWith(".cmake")) {
             EspSnippets.cmakeSnippets
@@ -117,7 +119,7 @@ fun CodeEditorPane(
         ) {
             files.forEach { file ->
                 val selected = file.id == editorState.selectedFileId
-                val shortName = file.relativePath.substringAfterLast('/')
+                val shortName = tabLabels[file.relativePath] ?: file.relativePath
                 val labelText = if (selected && editorState.isDirty) "$shortName ●" else shortName
                 Column(
                     modifier = Modifier

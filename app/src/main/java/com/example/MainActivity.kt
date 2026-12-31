@@ -59,6 +59,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.compose.foundation.layout.Column
+import com.example.domain.ServerStatus
 import com.example.ui.components.BuildPanelSheet
 import com.example.ui.components.ServerAssistantSheet
 import com.example.ui.components.ServerStatusBar
@@ -318,6 +319,11 @@ private fun IdfStudioAppShell(
                             fileCounts = fileCounts,
                             usbDevices = usbDevices,
                             detectedFlashMb = detectedFlashMb,
+                            supportedTargets = when (val s = buildPanelState.serverStatus) {
+                                is ServerStatus.Connected -> s.targets
+                                is ServerStatus.Building -> s.targets
+                                else -> emptyList()
+                            },
                             isBuildBusy = buildPanelState.runState.isActive,
                             onBuildRun = { mode -> viewModel.startBuild(context.contentResolver, mode) },
                             onSelectProject = { proj ->

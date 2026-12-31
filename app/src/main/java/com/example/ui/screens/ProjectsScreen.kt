@@ -89,6 +89,7 @@ fun ProjectsScreen(
     fileCounts: Map<Long, Int>,
     usbDevices: List<AttachedUsbDevice>,
     detectedFlashMb: Int?,
+    supportedTargets: List<String> = emptyList(),
     isBuildBusy: Boolean = false,
     onBuildRun: (BuildMode) -> Unit = {},
     onSelectProject: (EspProjectEntity) -> Unit,
@@ -263,6 +264,7 @@ fun ProjectsScreen(
         ) {
             NewProjectSheetContent(
                 detectedFlashMb = detectedFlashMb,
+                supportedTargets = supportedTargets,
                 onCancel = { showNewSheet = false },
                 onCreate = { name, target, template, flashMb, ledGpio, ledType ->
                     showNewSheet = false
@@ -589,6 +591,7 @@ private fun ProjectCard(
 @Composable
 private fun NewProjectSheetContent(
     detectedFlashMb: Int?,
+    supportedTargets: List<String>,
     onCancel: () -> Unit,
     onCreate: (String, EspTarget, ProjectTemplateType, Int, Int, LedType) -> Unit
 ) {
@@ -643,6 +646,7 @@ private fun NewProjectSheetContent(
             EspTarget.entries.forEach { target ->
                 FilterChip(
                     selected = target == selectedTarget,
+                    enabled = supportedTargets.isEmpty() || supportedTargets.any { it.equals(target.id, ignoreCase = true) },
                     onClick = {
                         selectedTarget = target
                         val nextProfile = BoardProfile.defaultFor(target)
@@ -662,6 +666,16 @@ private fun NewProjectSheetContent(
                     } else null
                 )
             }
+        }
+
+        if (supportedTargets.isNotEmpty()) {
+            Text(
+                text = "Your build server compiles for: " + EspTarget.entries
+                    .filter { t -> supportedTargets.any { it.equals(t.id, ignoreCase = true) } }
+                    .joinToString(", ") { it.displayName },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
 
         if (targetProfiles.isNotEmpty()) {

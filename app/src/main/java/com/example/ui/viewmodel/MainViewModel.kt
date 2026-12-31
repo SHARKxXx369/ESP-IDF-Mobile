@@ -15,6 +15,7 @@ import com.example.domain.EspTarget
 import com.example.domain.LedType
 import com.example.domain.PartitionEntry
 import com.example.domain.PartitionTable
+import com.example.domain.ProjectPaths
 import com.example.domain.ProjectTemplateType
 import com.example.domain.ProjectZipManager
 import com.example.domain.SdkConfigParser
@@ -592,7 +593,8 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
         }
         viewModelScope.launch {
             repo.saveFileByPath(project.id, clean, starter)
-            emitMessage("Added $clean")
+            val cmake = syncComponentSources(project.id, clean, add = true)
+            emitMessage(if (cmake != null) "Added $clean and listed it in $cmake" else "Added $clean")
         }
     }
 
@@ -601,8 +603,27 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
         val file = activeProjectFiles.value.firstOrNull { it.id == cur.selectedFileId } ?: return
         viewModelScope.launch {
             repo.deleteFile(file.id, file.projectId)
-            emitMessage("Removed ${file.relativePath}")
+            val cmake = syncComponentSources(file.projectId, file.relativePath, add = false)
+            emitMessage(
+                if (cmake != null) "Removed ${file.relativePath} and its entry in $cmake" else "Removed ${file.relativePath}"
+            )
         }
+    }
+
+    /** Adds or removes a source in its component's SRCS. Returns the CMakeLists.txt changed, if any. */
+    private suspend fun syncComponentSources(projectId: Long, path: String, add: Boolean): String? {
+        if (!ProjectPaths.isSource(path)) return null
+        // Keep unsaved edits when the CMakeLists.txt is the open file. Not on removal: the open file
+        // is then the deleted one, and saving its draft would bring it back.
+        if (add) saveDirtyDraftNow()
+        val contents = repo.getFiles(projectId)
+            .filter { it.relativePath.endsWith("CMakeLists.txt") }
+            .associate { it.relativePath to it.content }
+        val cmake = ProjectPaths.owningCmake(path, contents) ?: return null
+        val source = path.removePrefix(cmake.removeSuffix("CMakeLists.txt"))
+        val updated = ProjectPaths.updateSrcs(contents.getValue(cmake), source, add) ?: return null
+        repo.saveFileByPath(projectId, cmake, updated)
+        return cmake
     }
 
     // --- sdkconfig.defaults ---

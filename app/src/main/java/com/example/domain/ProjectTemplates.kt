@@ -53,6 +53,8 @@ object ProjectTemplates {
             |cmake_minimum_required(VERSION 3.16)
             |
             |include(${'$'}ENV{IDF_PATH}/tools/cmake/project.cmake)
+            |# Compile only the components that main declares in REQUIRES (much faster on a phone)
+            |idf_build_set_property(MINIMAL_BUILD ON)
             |project($safeName)
         """.trimMargin() + "\n"
 

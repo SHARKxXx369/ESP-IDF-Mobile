@@ -51,16 +51,14 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -76,7 +74,6 @@ import com.example.domain.PartitionTable
 import com.example.ui.theme.LocalCodeColors
 import com.example.ui.theme.MonoFontFamily
 import com.example.ui.viewmodel.BuildPanelUiState
-import kotlinx.coroutines.launch
 import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -493,30 +490,7 @@ private fun BuildLogView(
     modifier: Modifier = Modifier
 ) {
     val listState = rememberLazyListState()
-    val coroutineScope = rememberCoroutineScope()
-    var autoScroll by remember { mutableStateOf(true) }
-
-    val isAtBottom by remember {
-        derivedStateOf {
-            val info = listState.layoutInfo
-            val lastVisible = info.visibleItemsInfo.lastOrNull()?.index ?: return@derivedStateOf true
-            lastVisible >= info.totalItemsCount - 2
-        }
-    }
-
-    LaunchedEffect(listState.isScrollInProgress, isAtBottom) {
-        if (listState.isScrollInProgress && !isAtBottom) {
-            autoScroll = false
-        } else if (isAtBottom) {
-            autoScroll = true
-        }
-    }
-
-    LaunchedEffect(lines.size, autoScroll) {
-        if (autoScroll && lines.isNotEmpty()) {
-            listState.animateScrollToItem(lines.lastIndex)
-        }
-    }
+    val tail = rememberFollowTail(listState, lines)
 
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(
@@ -524,13 +498,10 @@ private fun BuildLogView(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            if (!autoScroll && lines.isNotEmpty()) {
+            if (!tail.following && lines.isNotEmpty()) {
                 FilterChip(
                     selected = true,
-                    onClick = {
-                        autoScroll = true
-                        coroutineScope.launch { listState.animateScrollToItem(lines.lastIndex) }
-                    },
+                    onClick = { tail.following = true },
                     label = { Text("Jump to latest") }
                 )
             } else {
@@ -574,6 +545,7 @@ private fun BuildLogView(
                     state = listState,
                     modifier = Modifier
                         .fillMaxWidth()
+                        .nestedScroll(tail.connection)
                         .background(MaterialTheme.colorScheme.surfaceContainerLowest),
                     contentPadding = PaddingValues(10.dp),
                     verticalArrangement = Arrangement.spacedBy(2.dp)
