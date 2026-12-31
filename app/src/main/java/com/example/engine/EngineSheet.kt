@@ -83,7 +83,15 @@ fun EngineSheet(onDismiss: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Text("Motor de compilación", style = MaterialTheme.typography.titleLarge)
-            Text(state.label, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+            Text(
+                state.label,
+                style = MaterialTheme.typography.titleMedium,
+                color = when (state) {
+                    Engine.State.READY -> androidx.compose.ui.graphics.Color(0xFF2E9E46)
+                    Engine.State.ERROR -> MaterialTheme.colorScheme.error
+                    else -> MaterialTheme.colorScheme.onSurface
+                }
+            )
             if (!installed && !running) {
                 Text(
                     "Se descarga ESP-IDF 6.1.1 para ESP32-S3 (unos 415 MB, una sola vez). " +
