@@ -45,7 +45,9 @@ data class BuildProblem(
     @Json(name = "line") val line: Int? = null,
     @Json(name = "column") val column: Int? = null,
     @Json(name = "severity") val severity: String = "error",
-    @Json(name = "message") val message: String = ""
+    @Json(name = "message") val message: String = "",
+    @Json(ignore = true) val projectId: Long? = null,
+    @Json(ignore = true) val projectName: String? = null
 ) {
     /** Only paths relative to the project root are navigable in the app editor. */
     val isNavigable: Boolean
@@ -101,7 +103,8 @@ data class DecodeFrame(
     @Json(name = "address") val address: String = "",
     @Json(name = "function") val function: String = "",
     @Json(name = "file") val file: String? = null,
-    @Json(name = "line") val line: Int? = null
+    @Json(name = "line") val line: Int? = null,
+    @Json(ignore = true) val projectId: Long? = null
 ) {
     val isNavigable: Boolean
         get() {
@@ -147,6 +150,23 @@ enum class BuildMode {
     BUILD_AND_RUN,
     BUILD_ONLY,
     CLEAN_BUILD_AND_RUN
+}
+
+enum class BacktraceStatus {
+    AVAILABLE,
+    BUILD_ONLY_NOT_FLASHED,
+    MANUAL_FLASH,
+    NO_MATCHING_FIRMWARE;
+
+    fun warningMessage(): String? = when (this) {
+        AVAILABLE -> null
+        BUILD_ONLY_NOT_FLASHED ->
+            "Backtrace not decoded: last build was compiled without flashing, so the server ELF may not match the board."
+        MANUAL_FLASH ->
+            "Backtrace not decoded: firmware was flashed manually (.bin/folder), so no matching server ELF is available."
+        NO_MATCHING_FIRMWARE ->
+            "Backtrace not decoded: no server-built ELF matches the firmware currently on the board."
+    }
 }
 
 sealed class BuildRunState {

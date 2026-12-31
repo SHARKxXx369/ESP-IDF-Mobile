@@ -87,6 +87,7 @@ fun MonitorScreen(
     statusMessage: String?,
     isUsbExclusiveBusy: Boolean = false,
     decodedBacktraces: Map<Long, List<DecodeFrame>> = emptyMap(),
+    backtraceWarnings: Map<Long, String> = emptyMap(),
     onOpenDecodedFrame: (DecodeFrame) -> Unit = {},
     onRefreshUsb: () -> Unit,
     onConnect: (AttachedUsbDevice, Int) -> Unit,
@@ -588,6 +589,35 @@ fun MonitorScreen(
                                                         }
                                                     }
                                                 }
+                                            }
+                                        }
+                                    } else {
+                                        val btWarning = backtraceWarnings[line.id]
+                                        if (!btWarning.isNullOrBlank()) {
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .height(IntrinsicSize.Min)
+                                                    .padding(start = if (isWide) 52.dp else 16.dp, top = 4.dp, bottom = 4.dp)
+                                                    .background(
+                                                        codeColors.warn.copy(alpha = 0.12f),
+                                                        RoundedCornerShape(4.dp)
+                                                    )
+                                            ) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .width(2.dp)
+                                                        .fillMaxHeight()
+                                                        .background(codeColors.warn)
+                                                )
+                                                Text(
+                                                    text = btWarning,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = codeColors.warn,
+                                                    modifier = Modifier
+                                                        .weight(1f)
+                                                        .padding(horizontal = 8.dp, vertical = 5.dp)
+                                                )
                                             }
                                         }
                                     }

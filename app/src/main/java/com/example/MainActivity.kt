@@ -330,7 +330,7 @@ private fun IdfStudioAppShell(
                             editorState = editorState,
                             pendingPartitionResize = pendingPartitionResize,
                             isBuildBusy = buildPanelState.runState.isActive,
-                            fileProblemLines = buildPanelState.fileProblemLines,
+                            fileProblemLines = buildPanelState.fileProblemLinesFor(activeProject?.id),
                             onBuildRun = { mode -> viewModel.startBuild(context.contentResolver, mode) },
                             onOpenFile = viewModel::openFile,
                             onDraftChange = viewModel::updateDraft,
@@ -358,12 +358,15 @@ private fun IdfStudioAppShell(
                             statusMessage = usbStatus,
                             isUsbExclusiveBusy = isUsbExclusiveBusy,
                             decodedBacktraces = buildPanelState.decodedBacktraces,
+                            backtraceWarnings = buildPanelState.backtraceWarnings,
                             onOpenDecodedFrame = { frame ->
                                 val f = frame.file ?: return@MonitorScreen
-                                if (viewModel.jumpToProjectFileLocation(f, frame.line)) {
+                                viewModel.openProjectFileLocation(
+                                    relativePath = f,
+                                    line = frame.line,
+                                    targetProjectId = frame.projectId ?: buildPanelState.flashedProjectId
+                                ) {
                                     navigateTo(AppDestination.EDITOR)
-                                } else {
-                                    viewModel.emitMessage("File not in active project: $f")
                                 }
                             },
                             onRefreshUsb = viewModel.usbManager::refreshDevices,
@@ -421,10 +424,13 @@ private fun IdfStudioAppShell(
             onSelectTab = viewModel.buildController::setActiveTab,
             onOpenProblem = { problem ->
                 val f = problem.file ?: return@BuildPanelSheet
-                if (viewModel.jumpToProjectFileLocation(f, problem.line, problem.column)) {
+                viewModel.openProjectFileLocation(
+                    relativePath = f,
+                    line = problem.line,
+                    column = problem.column,
+                    targetProjectId = problem.projectId ?: buildPanelState.problemsProjectId
+                ) {
                     navigateTo(AppDestination.EDITOR)
-                } else {
-                    viewModel.emitMessage("File not in active project: $f")
                 }
             },
             onCancel = viewModel.buildController::cancelActiveFlow,

@@ -431,6 +431,9 @@ private fun ProblemsList(
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         val loc = buildString {
+                            if (!problem.projectName.isNullOrBlank()) {
+                                append("[${problem.projectName}] ")
+                            }
                             if (!problem.file.isNullOrBlank()) {
                                 append(problem.file)
                                 if (problem.line != null) append(":${problem.line}")

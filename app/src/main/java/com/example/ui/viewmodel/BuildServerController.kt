@@ -9,8 +9,10 @@ import com.example.data.BuildServerTokenStore
 import com.example.data.ProjectRepository
 import com.example.data.local.EspProjectEntity
 import com.example.domain.BacktraceParser
+import com.example.domain.BacktraceStatus
 import com.example.domain.BuildArtifactExtractor
 import com.example.domain.BuildMode
+import com.example.domain.BuildPollRetryPolicy
 import com.example.domain.BuildProblem
 import com.example.domain.BuildProgress
 import com.example.domain.BuildRunState
@@ -44,36 +46,56 @@ data class BuildPanelUiState(
     val size: BuildSize? = null,
     val progress: BuildProgress? = null,
     val elapsedS: Double = 0.0,
+    val lastBuiltProjectId: Long? = null,
     val lastBuiltProjectName: String? = null,
     val lastBuiltTargetId: String? = null,
+    val problemsProjectId: Long? = null,
+    val problemsProjectName: String? = null,
+    val flashedProjectId: Long? = null,
+    val flashedProjectName: String? = null,
+    val flashedTargetId: String? = null,
     val firmwareFromBuildAndRun: Boolean = false,
+    val backtraceStatus: BacktraceStatus = BacktraceStatus.NO_MATCHING_FIRMWARE,
     val awaitingBoardToFlash: Boolean = false,
     val termuxInstalled: Boolean = false,
     val isPairing: Boolean = false,
     val pairingError: String? = null,
     val decodedBacktraces: Map<Long, List<DecodeFrame>> = emptyMap(),
+    val backtraceWarnings: Map<Long, String> = emptyMap(),
     val activeTabIndex: Int = 1 // 0 = Problems, 1 = Log
 ) {
-    val fileProblemLines: Map<String, Map<Int, Boolean>>
-        get() {
-            val map = linkedMapOf<String, MutableMap<Int, Boolean>>()
-            errors.forEach { p ->
-                val f = p.file?.replace('\\', '/')?.trimStart('/') ?: return@forEach
-                val ln = p.line ?: return@forEach
-                if (p.isNavigable && ln > 0) {
-                    map.getOrPut(f) { mutableMapOf() }[ln] = true // true = error
-                }
+    val canDecodeBacktrace: Boolean
+        get() = firmwareFromBuildAndRun &&
+            backtraceStatus == BacktraceStatus.AVAILABLE &&
+            !flashedProjectName.isNullOrBlank()
+
+    fun fileProblemLinesFor(activeProjectId: Long?): Map<String, Map<Int, Boolean>> {
+        if (activeProjectId == null) return emptyMap()
+        val map = linkedMapOf<String, MutableMap<Int, Boolean>>()
+        errors.forEach { p ->
+            val ownerId = p.projectId ?: problemsProjectId
+            if (ownerId != activeProjectId) return@forEach
+            val f = p.file?.replace('\\', '/')?.trimStart('/') ?: return@forEach
+            val ln = p.line ?: return@forEach
+            if (p.isNavigable && ln > 0) {
+                map.getOrPut(f) { mutableMapOf() }[ln] = true // true = error
             }
-            warnings.forEach { p ->
-                val f = p.file?.replace('\\', '/')?.trimStart('/') ?: return@forEach
-                val ln = p.line ?: return@forEach
-                if (p.isNavigable && ln > 0) {
-                    val fileMap = map.getOrPut(f) { mutableMapOf() }
-                    if (ln !in fileMap) fileMap[ln] = false // false = warning
-                }
-            }
-            return map
         }
+        warnings.forEach { p ->
+            val ownerId = p.projectId ?: problemsProjectId
+            if (ownerId != activeProjectId) return@forEach
+            val f = p.file?.replace('\\', '/')?.trimStart('/') ?: return@forEach
+            val ln = p.line ?: return@forEach
+            if (p.isNavigable && ln > 0) {
+                val fileMap = map.getOrPut(f) { mutableMapOf() }
+                if (ln !in fileMap) fileMap[ln] = false // false = warning
+            }
+        }
+        return map
+    }
+
+    val fileProblemLines: Map<String, Map<Int, Boolean>>
+        get() = fileProblemLinesFor(problemsProjectId)
 }
 
 class BuildServerController(
@@ -96,10 +118,13 @@ class BuildServerController(
     private var activeFlowJob: Job? = null
     private var assistantHealthJob: Job? = null
     private var activeJobId: String? = null
+    private var activeBuildProjectId: Long? = null
+    private var activeBuildProjectDisplayName: String? = null
     private var activeBuildServerProject: String? = null
     private var activeBuildTarget: EspTarget? = null
     private var activeBuildMode: BuildMode = BuildMode.BUILD_AND_RUN
     private var nextLogOffsetBytes: Long = 0L
+    private var consecutivePollErrors: Int = 0
     private var partialBuildLogLine: String = ""
     private var isAppInBackground: Boolean = false
     private var pendingResumePoll: Boolean = false
@@ -152,10 +177,17 @@ class BuildServerController(
 
     fun clearBuildLogText(): String = _state.value.logLines.joinToString("\n")
 
-    fun markFirmwareNotFromBuildAndRun() {
+    fun markFirmwareNotFromBuildAndRun(reason: BacktraceStatus = BacktraceStatus.MANUAL_FLASH) {
+        decodedAttemptedIds.clear()
         _state.value = _state.value.copy(
             firmwareFromBuildAndRun = false,
-            awaitingBoardToFlash = false
+            flashedProjectId = null,
+            flashedProjectName = null,
+            flashedTargetId = null,
+            backtraceStatus = reason,
+            awaitingBoardToFlash = false,
+            decodedBacktraces = emptyMap(),
+            backtraceWarnings = emptyMap()
         )
     }
 
@@ -229,11 +261,13 @@ class BuildServerController(
             val jobId = activeJobId ?: return
             val token = tokenStore.getToken() ?: return
             val resolver = cachedResolver ?: return
+            val projectId = activeBuildProjectId ?: return
+            val projectDisplayName = activeBuildProjectDisplayName ?: return
             val project = activeBuildServerProject ?: return
             val target = activeBuildTarget ?: return
             val mode = activeBuildMode
             activeFlowJob = scope.launch {
-                runPollingAndFinalize(resolver, token, jobId, project, target, mode)
+                runPollingAndFinalize(resolver, token, jobId, projectId, projectDisplayName, project, target, mode)
             }
         }
     }
@@ -253,10 +287,13 @@ class BuildServerController(
         activeBuildMode = mode
         val target = EspTarget.fromId(project.targetId)
         val serverProjectName = BuildServerClient.sanitizeForServer(project.name)
+        activeBuildProjectId = project.id
+        activeBuildProjectDisplayName = project.name
         activeBuildServerProject = serverProjectName
         activeBuildTarget = target
         activeJobId = null
         nextLogOffsetBytes = 0L
+        consecutivePollErrors = 0
         partialBuildLogLine = ""
         pendingResumePoll = false
 
@@ -265,6 +302,8 @@ class BuildServerController(
             logLines = emptyList(),
             errors = emptyList(),
             warnings = emptyList(),
+            problemsProjectId = project.id,
+            problemsProjectName = project.name,
             hint = null,
             size = null,
             progress = null,
@@ -347,8 +386,17 @@ class BuildServerController(
                     serverStatus = ServerStatus.Building(health.idfVersion, health.targets.orEmpty(), startRes.jobId)
                 )
 
-                // 4. Poll every 400 ms until log_complete == true
-                runPollingAndFinalize(resolver, token, startRes.jobId, serverProjectName, target, mode)
+                // 4. Poll with exponential backoff until log_complete == true
+                runPollingAndFinalize(
+                    resolver = resolver,
+                    token = token,
+                    jobId = startRes.jobId,
+                    projectId = project.id,
+                    projectDisplayName = project.name,
+                    serverProjectName = serverProjectName,
+                    target = target,
+                    mode = mode
+                )
             } catch (_: CancellationException) {
                 if (_state.value.runState.isActive) {
                     _state.value = _state.value.copy(runState = BuildRunState.Cancelled())
@@ -363,61 +411,91 @@ class BuildServerController(
         resolver: ContentResolver,
         token: String,
         jobId: String,
+        projectId: Long,
+        projectDisplayName: String,
         serverProjectName: String,
         target: EspTarget,
         mode: BuildMode
     ) {
-        var finalStatus: com.example.domain.BuildStatusResponse? = null
-        while (true) {
-            if (isAppInBackground) {
+        val outcome = BuildPollRetryPolicy.pollWithRetry(
+            initialOffset = nextLogOffsetBytes,
+            initialConsecutiveErrors = consecutivePollErrors,
+            isPaused = { isAppInBackground },
+            fetch = { offset -> client.pollBuild(token, jobId, offset) },
+            onStatus = { status, updatedOffset ->
+                consecutivePollErrors = 0
+                if (status.log.isNotEmpty()) {
+                    appendBuildLogChunk(status.log)
+                }
+                nextLogOffsetBytes = updatedOffset
+
+                val taggedErrors = status.errors.map {
+                    it.copy(projectId = projectId, projectName = projectDisplayName)
+                }
+                val taggedWarnings = status.warnings.map {
+                    it.copy(projectId = projectId, projectName = projectDisplayName)
+                }
+
+                _state.value = _state.value.copy(
+                    runState = BuildRunState.Building(
+                        jobId = jobId,
+                        status = status.status,
+                        progress = status.progress,
+                        elapsedS = status.elapsedS
+                    ),
+                    progress = status.progress,
+                    elapsedS = status.elapsedS,
+                    errors = taggedErrors,
+                    warnings = taggedWarnings,
+                    problemsProjectId = projectId,
+                    problemsProjectName = projectDisplayName,
+                    hint = status.hint ?: _state.value.hint,
+                    size = status.size ?: _state.value.size
+                )
+            },
+            onTransientError = { attempt, maxAttempts, delayMs, err ->
+                consecutivePollErrors = attempt
+                appendBuildLog(
+                    "[IDF Studio] Poll error ($attempt/$maxAttempts): ${err.message ?: "connection issue"}. Retrying in ${delayMs}ms (offset=$nextLogOffsetBytes)..."
+                )
+            }
+        )
+
+        val finalStatus = when (outcome) {
+            is BuildPollRetryPolicy.PollOutcome.Paused -> {
+                nextLogOffsetBytes = outcome.nextOffset
+                consecutivePollErrors = outcome.consecutiveErrors
                 pendingResumePoll = true
                 return
             }
-            val pollRes = client.pollBuild(token, jobId, nextLogOffsetBytes)
-            val status = pollRes.getOrElse { err ->
-                if (err is BuildServerException && err.isNotFound) {
-                    activeJobId = null
-                    refreshHealth()
-                    failFlow("Build server restarted while compiling (404). Start the build again.")
-                    return
+            is BuildPollRetryPolicy.PollOutcome.Failed -> {
+                nextLogOffsetBytes = outcome.nextOffset
+                consecutivePollErrors = 0
+                activeJobId = null
+                val err = outcome.error
+                when {
+                    err is BuildServerException && err.isNotFound -> {
+                        refreshHealth()
+                        failFlow("Build server restarted while compiling (404). Start the build again.")
+                    }
+                    err is BuildServerException && err.isUnauthorized -> {
+                        tokenStore.clearToken()
+                        _state.value = _state.value.copy(serverStatus = ServerStatus.Unpaired(errorMessage = err.message))
+                        failFlow("Session token rejected (401). Please pair again.")
+                    }
+                    else -> {
+                        val reason = err.message ?: "Lost connection to build server."
+                        failFlow("Lost connection after ${outcome.consecutiveErrors} consecutive errors: $reason")
+                    }
                 }
-                if (err is BuildServerException && err.isUnauthorized) {
-                    activeJobId = null
-                    tokenStore.clearToken()
-                    _state.value = _state.value.copy(serverStatus = ServerStatus.Unpaired(errorMessage = err.message))
-                    failFlow("Session token rejected (401). Please pair again.")
-                    return
-                }
-                failFlow(err.message ?: "Lost connection to build server.")
                 return
             }
-
-            if (status.log.isNotEmpty()) {
-                appendBuildLogChunk(status.log)
-            }
-            nextLogOffsetBytes = status.nextOffset
-
-            _state.value = _state.value.copy(
-                runState = BuildRunState.Building(
-                    jobId = jobId,
-                    status = status.status,
-                    progress = status.progress,
-                    elapsedS = status.elapsedS
-                ),
-                progress = status.progress,
-                elapsedS = status.elapsedS,
-                errors = status.errors,
-                warnings = status.warnings,
-                hint = status.hint ?: _state.value.hint,
-                size = status.size ?: _state.value.size
-            )
-
-            if (status.logComplete) {
+            is BuildPollRetryPolicy.PollOutcome.Completed -> {
+                nextLogOffsetBytes = outcome.nextOffset
+                consecutivePollErrors = 0
                 flushPartialLogLine()
-                finalStatus = status
-                break
+                outcome.status
             }
-            delay(400L)
         }
 
         activeJobId = null
@@ -432,22 +510,28 @@ class BuildServerController(
         }
 
         if (finalStatus.status != "success") {
-            val firstErr = finalStatus.errors.firstOrNull()?.message
+            val taggedErrors = finalStatus.errors.map {
+                it.copy(projectId = projectId, projectName = projectDisplayName)
+            }
+            val firstErr = taggedErrors.firstOrNull()?.message
                 ?: finalStatus.hint
                 ?: "Build failed (${finalStatus.status})."
             _state.value = _state.value.copy(
+                errors = taggedErrors,
+                problemsProjectId = projectId,
+                problemsProjectName = projectDisplayName,
                 runState = BuildRunState.Failed(
                     message = firstErr,
                     hint = finalStatus.hint,
-                    errorCount = finalStatus.errors.size
+                    errorCount = taggedErrors.size
                 ),
-                activeTabIndex = 0 // 5. Open Problems tab on failure
+                activeTabIndex = 0 // Open Problems tab on failure
             )
             onRequestOpenBuildPanel(0)
             return
         }
 
-        // 6. Download and extract artifacts safely (zip-slip protection)
+        // Download and extract artifacts safely (zip-slip protection)
         _state.value = _state.value.copy(runState = BuildRunState.Downloading(jobId))
         appendBuildLog("[IDF Studio] Downloading compiled artifacts...")
         val zipBytes = client.downloadArtifacts(token, jobId).getOrElse { err ->
@@ -471,13 +555,20 @@ class BuildServerController(
 
         flasher.applyImportedBuild(importedFolder)
         decodedAttemptedIds.clear()
+        // Never mark firmwareFromBuildAndRun=true until flashBuiltFirmware() actually succeeds on the board.
         _state.value = _state.value.copy(
+            lastBuiltProjectId = projectId,
             lastBuiltProjectName = serverProjectName,
             lastBuiltTargetId = target.id,
-            firmwareFromBuildAndRun = true,
+            firmwareFromBuildAndRun = false,
+            flashedProjectId = null,
+            flashedProjectName = null,
+            flashedTargetId = null,
+            backtraceStatus = BacktraceStatus.BUILD_ONLY_NOT_FLASHED,
             size = finalStatus.size,
             elapsedS = finalStatus.elapsedS,
-            decodedBacktraces = emptyMap()
+            decodedBacktraces = emptyMap(),
+            backtraceWarnings = emptyMap()
         )
         appendBuildLog("[IDF Studio] Loaded ${importedFolder.segments.size} segment(s) into Flasher.")
 
@@ -491,11 +582,11 @@ class BuildServerController(
                     flashedAndOpenedMonitor = false
                 )
             )
-            onNotify("Compiled $serverProjectName successfully.")
+            onNotify("Compiled $serverProjectName successfully (not flashed).")
             return
         }
 
-        // 7-9. Flash if board is connected and permitted; otherwise wait for user action (NEVER auto-flash on attach)
+        // Flash if board is connected and permitted; otherwise wait for user action (NEVER auto-flash on attach)
         val board = usbManager.devices.value.firstOrNull { it.hasPermission && it.isKnownBridge }
         if (board == null) {
             _state.value = _state.value.copy(
@@ -513,13 +604,22 @@ class BuildServerController(
             return
         }
 
-        flashBuiltFirmware(resolver, board, serverProjectName, target, finalStatus.size, finalStatus.elapsedS)
+        flashBuiltFirmware(
+            resolver = resolver,
+            board = board,
+            projectId = projectId,
+            projectName = serverProjectName,
+            target = target,
+            size = finalStatus.size,
+            elapsedS = finalStatus.elapsedS
+        )
     }
 
     fun flashLastBuiltNow(resolver: ContentResolver) {
         val state = _state.value
         val projectName = state.lastBuiltProjectName ?: return
         val targetId = state.lastBuiltTargetId ?: return
+        val projectId = state.lastBuiltProjectId
         if (state.runState.isActive) return
         val board = usbManager.devices.value.firstOrNull { it.isKnownBridge }
         if (board == null) {
@@ -536,6 +636,7 @@ class BuildServerController(
             flashBuiltFirmware(
                 resolver = resolver,
                 board = board,
+                projectId = projectId,
                 projectName = projectName,
                 target = EspTarget.fromId(targetId),
                 size = state.size,
@@ -547,6 +648,7 @@ class BuildServerController(
     private suspend fun flashBuiltFirmware(
         resolver: ContentResolver,
         board: com.example.hardware.AttachedUsbDevice,
+        projectId: Long?,
         projectName: String,
         target: EspTarget,
         size: BuildSize?,
@@ -572,13 +674,22 @@ class BuildServerController(
         )
 
         if (cancelFlashFlag.get()) {
+            markFirmwareNotFromBuildAndRun(BacktraceStatus.BUILD_ONLY_NOT_FLASHED)
             _state.value = _state.value.copy(
                 runState = BuildRunState.Cancelled("Flashing cancelled by user.")
             )
             return
         }
         if (ok) {
+            decodedAttemptedIds.clear()
             _state.value = _state.value.copy(
+                firmwareFromBuildAndRun = true,
+                flashedProjectId = projectId,
+                flashedProjectName = projectName,
+                flashedTargetId = target.id,
+                backtraceStatus = BacktraceStatus.AVAILABLE,
+                decodedBacktraces = emptyMap(),
+                backtraceWarnings = emptyMap(),
                 runState = BuildRunState.Done(
                     projectName = projectName,
                     size = size,
@@ -588,6 +699,7 @@ class BuildServerController(
                 )
             )
         } else {
+            markFirmwareNotFromBuildAndRun(BacktraceStatus.BUILD_ONLY_NOT_FLASHED)
             val err = flasher.state.value.statusError ?: "Flashing failed."
             _state.value = _state.value.copy(
                 runState = BuildRunState.Failed(message = err)
@@ -622,20 +734,46 @@ class BuildServerController(
     }
 
     fun inspectLogLineForBacktrace(line: SerialLogLine) {
-        val st = _state.value
-        if (!st.firmwareFromBuildAndRun) return
-        val projectName = st.lastBuiltProjectName ?: return
-        val token = tokenStore.getToken() ?: return
         if (line.id in decodedAttemptedIds) return
         val pcs = BacktraceParser.extractProgramCounters(line.text)
         if (pcs.isEmpty()) return
         decodedAttemptedIds.add(line.id)
+
+        val st = _state.value
+        if (!st.canDecodeBacktrace) {
+            val warning = st.backtraceStatus.warningMessage()
+                ?: BacktraceStatus.NO_MATCHING_FIRMWARE.warningMessage()!!
+            val updatedWarnings = st.backtraceWarnings + (line.id to warning)
+            _state.value = st.copy(
+                decodedBacktraces = st.decodedBacktraces - line.id,
+                backtraceWarnings = updatedWarnings
+            )
+            return
+        }
+
+        val projectName = st.flashedProjectName ?: return
+        val projectId = st.flashedProjectId
+        val token = tokenStore.getToken() ?: return
         scope.launch {
             client.decodeBacktrace(token, projectName, pcs)
                 .onSuccess { res ->
+                    val latest = _state.value
+                    // Discard stale decode if the board firmware changed while /decode was in flight.
+                    if (!latest.canDecodeBacktrace || latest.flashedProjectName != projectName) {
+                        val warning = latest.backtraceStatus.warningMessage()
+                            ?: BacktraceStatus.NO_MATCHING_FIRMWARE.warningMessage()!!
+                        _state.value = latest.copy(
+                            decodedBacktraces = latest.decodedBacktraces - line.id,
+                            backtraceWarnings = latest.backtraceWarnings + (line.id to warning)
+                        )
+                        return@onSuccess
+                    }
                     if (res.frames.isNotEmpty()) {
-                        val updated = _state.value.decodedBacktraces + (line.id to res.frames)
-                        _state.value = _state.value.copy(decodedBacktraces = updated)
+                        val taggedFrames = res.frames.map { it.copy(projectId = projectId) }
+                        _state.value = latest.copy(
+                            decodedBacktraces = latest.decodedBacktraces + (line.id to taggedFrames),
+                            backtraceWarnings = latest.backtraceWarnings - line.id
+                        )
                     }
                 }
         }

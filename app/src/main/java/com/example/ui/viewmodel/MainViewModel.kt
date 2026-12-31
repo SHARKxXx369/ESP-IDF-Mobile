@@ -8,6 +8,7 @@ import androidx.lifecycle.viewModelScope
 import com.example.AppContainer
 import com.example.data.local.EspProjectEntity
 import com.example.data.local.ProjectFileEntity
+import com.example.domain.BacktraceStatus
 import com.example.domain.BoardProfile
 import com.example.domain.BuildMode
 import com.example.domain.EspTarget
@@ -54,7 +55,8 @@ data class EditorState(
     val redoStack: List<String> = emptyList(),
     val highlightLine: Int? = null,
     val highlightColumn: Int? = null,
-    val jumpEventId: Long = 0L
+    val jumpEventId: Long = 0L,
+    val pendingProjectId: Long? = null
 ) {
     val isDirty: Boolean get() = draftContent != savedContent
 }
@@ -183,11 +185,18 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
         // Automatically select the first file when project files change
         viewModelScope.launch {
             activeProjectFiles.collect { files ->
+                val current = _editorState.value
                 if (files.isEmpty()) {
-                    _editorState.value = EditorState()
+                    if (current.pendingProjectId == null) {
+                        _editorState.value = EditorState()
+                    }
                     return@collect
                 }
-                val current = _editorState.value
+                val emittedProjectId = files.first().projectId
+                if (current.pendingProjectId != null && emittedProjectId != current.pendingProjectId) {
+                    // Waiting for target project's files after cross-project jump
+                    return@collect
+                }
                 val match = files.firstOrNull { it.id == current.selectedFileId }
                 if (match == null) {
                     val preferred = files.firstOrNull { it.relativePath == "main/main.c" } ?: files.first()
@@ -197,11 +206,16 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
                         draftContent = preferred.content,
                         savedContent = preferred.content
                     )
-                } else if (!current.isDirty && match.content != current.savedContent) {
-                    _editorState.value = current.copy(
-                        draftContent = match.content,
-                        savedContent = match.content
-                    )
+                } else {
+                    var updated = if (!current.isDirty && match.content != current.savedContent) {
+                        current.copy(draftContent = match.content, savedContent = match.content)
+                    } else current
+                    if (updated.pendingProjectId != null) {
+                        updated = updated.copy(pendingProjectId = null)
+                    }
+                    if (updated != current) {
+                        _editorState.value = updated
+                    }
                 }
                 // Keep manual flasher app offset synced with active project's partitions.csv
                 if (flasher.state.value.importedFolderName == null) {
@@ -214,14 +228,10 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
                 }
             }
         }
-        // Inspect new serial monitor lines for ESP-IDF Backtrace lines when firmware came from Build & Run
+        // Inspect new serial monitor lines for ESP-IDF Backtrace lines (decodes only if ELF matches flashed board, otherwise warns)
         viewModelScope.launch {
             var lastSeenId = 0L
             serialLogs.collect { lines ->
-                if (!buildController.state.value.firmwareFromBuildAndRun) {
-                    lastSeenId = lines.lastOrNull()?.id ?: lastSeenId
-                    return@collect
-                }
                 val newLines = if (lastSeenId == 0L) lines.takeLast(5) else lines.filter { it.id > lastSeenId }
                 newLines.forEach { buildController.inspectLogLineForBacktrace(it) }
                 lines.lastOrNull()?.id?.let { if (it > lastSeenId) lastSeenId = it }
@@ -416,12 +426,17 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
         buildController.startBuild(resolver, project, mode)
     }
 
-    fun jumpToProjectFileLocation(relativePath: String, line: Int?, column: Int? = null): Boolean {
-        val normalized = relativePath.replace('\\', '/').trimStart('/')
-        val files = activeProjectFiles.value
-        val target = files.firstOrNull { it.relativePath.replace('\\', '/').trimStart('/') == normalized }
-            ?: files.firstOrNull { it.relativePath.endsWith(normalized) }
-            ?: return false
+    fun jumpToProjectFileLocation(
+        relativePath: String,
+        line: Int?,
+        column: Int? = null,
+        targetProjectId: Long? = null
+    ): Boolean {
+        val currentProjId = activeProject.value?.id
+        if (targetProjectId != null && currentProjId != null && targetProjectId != currentProjId) {
+            return false
+        }
+        val target = resolveProjectFileMatch(activeProjectFiles.value, relativePath) ?: return false
         if (_editorState.value.selectedFileId != target.id) {
             autosaveDirtyDraft()
         }
@@ -437,6 +452,60 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
         )
         _showBuildPanel.value = false
         return true
+    }
+
+    /**
+     * Opens a compiler problem or backtrace frame in the exact project that owns it,
+     * switching projects cleanly when the user changed active project after building.
+     */
+    fun openProjectFileLocation(
+        relativePath: String,
+        line: Int?,
+        column: Int? = null,
+        targetProjectId: Long? = null,
+        onOpened: () -> Unit = {}
+    ) {
+        val currentProj = activeProject.value
+        if (targetProjectId == null || currentProj?.id == targetProjectId) {
+            if (jumpToProjectFileLocation(relativePath, line, column, targetProjectId)) {
+                onOpened()
+            } else {
+                emitMessage("File not in project ${currentProj?.name.orEmpty()}: $relativePath")
+            }
+            return
+        }
+
+        viewModelScope.launch {
+            val targetProj = projects.value.firstOrNull { it.id == targetProjectId }
+            if (targetProj == null) {
+                emitMessage("Original project for this error was deleted.")
+                return@launch
+            }
+            val files = repo.getFiles(targetProj.id)
+            val targetFile = resolveProjectFileMatch(files, relativePath)
+            if (targetFile == null) {
+                emitMessage("File not in project ${targetProj.name}: $relativePath")
+                return@launch
+            }
+            saveDirtyDraftNow()
+            _activeProjectId.value = targetProj.id
+            if (flasher.state.value.importedFolderName == null) {
+                flasher.applyTargetOffsets(EspTarget.fromId(targetProj.targetId), force = true)
+            }
+            _editorState.value = EditorState(
+                selectedFileId = targetFile.id,
+                selectedFilePath = targetFile.relativePath,
+                draftContent = targetFile.content,
+                savedContent = targetFile.content,
+                isPreviewMode = true,
+                highlightLine = line,
+                highlightColumn = column,
+                jumpEventId = System.currentTimeMillis(),
+                pendingProjectId = targetProj.id
+            )
+            _showBuildPanel.value = false
+            onOpened()
+        }
     }
 
     fun openFile(file: ProjectFileEntity) {
@@ -788,7 +857,20 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     fun flashFirmware(resolver: ContentResolver, device: AttachedUsbDevice) {
+        buildController.markFirmwareNotFromBuildAndRun(BacktraceStatus.MANUAL_FLASH)
         viewModelScope.launch { flasher.flashSelectedSegments(resolver, device) }
+    }
+
+    companion object {
+        fun resolveProjectFileMatch(
+            files: List<ProjectFileEntity>,
+            relativePath: String
+        ): ProjectFileEntity? {
+            val normalized = relativePath.replace('\\', '/').trimStart('/')
+            return files.firstOrNull { it.relativePath.replace('\\', '/').trimStart('/') == normalized }
+                ?: files.firstOrNull { it.relativePath.replace('\\', '/').endsWith("/$normalized") }
+                ?: files.firstOrNull { it.relativePath.endsWith(normalized) }
+        }
     }
 
     class Factory(private val container: AppContainer) : ViewModelProvider.Factory {
