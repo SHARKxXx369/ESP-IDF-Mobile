@@ -242,12 +242,14 @@ fun MonitorScreen(
                                     onClick = { devices.firstOrNull()?.let { onConnect(it, baudRate) } },
                                     enabled = devices.isNotEmpty() && !isUsbExclusiveBusy,
                                     shape = RoundedCornerShape(6.dp),
-                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                                    contentPadding = PaddingValues(horizontal = if (isShort) 6.dp else 12.dp, vertical = 8.dp),
                                     modifier = (if (isWide) Modifier else Modifier.weight(1.2f))
                                         .testTag("monitor_connect_button")
                                 ) {
-                                    Icon(Icons.Rounded.Link, null, modifier = Modifier.size(16.dp))
-                                    Spacer(modifier = Modifier.width(6.dp))
+                                    if (!isShort) {
+                                        Icon(Icons.Rounded.Link, null, modifier = Modifier.size(16.dp))
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                    }
                                     Text(
                                         text = if (isUsbExclusiveBusy) "Flashing" else "Connect",
                                         maxLines = 1,
@@ -259,12 +261,14 @@ fun MonitorScreen(
                                     onClick = onDisconnect,
                                     shape = RoundedCornerShape(6.dp),
                                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
-                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                                    contentPadding = PaddingValues(horizontal = if (isShort) 6.dp else 12.dp, vertical = 8.dp),
                                     modifier = (if (isWide) Modifier else Modifier.weight(1.2f))
                                         .testTag("monitor_disconnect_button")
                                 ) {
-                                    Icon(Icons.Rounded.LinkOff, null, modifier = Modifier.size(16.dp))
-                                    Spacer(modifier = Modifier.width(6.dp))
+                                    if (!isShort) {
+                                        Icon(Icons.Rounded.LinkOff, null, modifier = Modifier.size(16.dp))
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                    }
                                     Text(
                                         text = "Disconnect",
                                         maxLines = 1,
@@ -277,10 +281,12 @@ fun MonitorScreen(
                                 enabled = connectedDevice != null,
                                 shape = RoundedCornerShape(6.dp),
                                 modifier = if (isWide) Modifier else Modifier.weight(0.85f),
-                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
+                                contentPadding = PaddingValues(horizontal = if (isShort) 6.dp else 10.dp, vertical = 8.dp)
                             ) {
-                                Icon(Icons.Rounded.RestartAlt, null, modifier = Modifier.size(16.dp))
-                                Spacer(modifier = Modifier.width(4.dp))
+                                if (!isShort) {
+                                    Icon(Icons.Rounded.RestartAlt, null, modifier = Modifier.size(16.dp))
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                }
                                 Text("EN", maxLines = 1)
                             }
                             FilledTonalButton(
@@ -288,10 +294,12 @@ fun MonitorScreen(
                                 enabled = connectedDevice != null,
                                 shape = RoundedCornerShape(6.dp),
                                 modifier = if (isWide) Modifier else Modifier.weight(0.95f),
-                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
+                                contentPadding = PaddingValues(horizontal = if (isShort) 6.dp else 10.dp, vertical = 8.dp)
                             ) {
-                                Icon(Icons.Rounded.SystemUpdateAlt, null, modifier = Modifier.size(16.dp))
-                                Spacer(modifier = Modifier.width(4.dp))
+                                if (!isShort) {
+                                    Icon(Icons.Rounded.SystemUpdateAlt, null, modifier = Modifier.size(16.dp))
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                }
                                 Text("BOOT", maxLines = 1)
                             }
                         }
