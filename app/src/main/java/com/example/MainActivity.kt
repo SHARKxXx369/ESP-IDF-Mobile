@@ -12,6 +12,7 @@ import androidx.activity.viewModels
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -294,7 +295,8 @@ private fun IdfStudioAppShell(
                 if (useRail) {
                     NavigationRail(
                         containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
-                        windowInsets = WindowInsets(0, 0, 0, 0)
+                        windowInsets = WindowInsets(0, 0, 0, 0),
+                        modifier = Modifier.width(96.dp)
                     ) {
                         navItems.forEach { item ->
                             val selected = currentRoute == item.destination.route

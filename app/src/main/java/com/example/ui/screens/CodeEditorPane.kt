@@ -1,6 +1,16 @@
 package com.example.ui.screens
 
 import com.example.ui.components.isShortWindow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.isImeVisible
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.relocation.BringIntoViewRequester
@@ -68,6 +78,7 @@ import com.example.ui.components.SyntaxCodeViewer
 import com.example.ui.theme.MonoFontFamily
 import com.example.ui.viewmodel.EditorState
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun CodeEditorPane(
     files: List<ProjectFileEntity>,
@@ -112,8 +123,11 @@ fun CodeEditorPane(
         }
     }
 
-    val isShort = isShortWindow()
-    val isWide = LocalConfiguration.current.screenWidthDp >= 600
+    val configuration = LocalConfiguration.current
+    // With the keyboard open in landscape there is as little room as in a low window.
+    val isShort = isShortWindow() ||
+        (WindowInsets.isImeVisible && configuration.screenWidthDp > configuration.screenHeightDp)
+    val isWide = configuration.screenWidthDp >= 600
 
     Column(modifier = modifier.fillMaxSize()) {
         val fileTabs: @Composable (Modifier) -> Unit = { stripModifier ->
@@ -291,6 +305,7 @@ fun CodeEditorPane(
                 .background(MaterialTheme.colorScheme.surfaceContainerLowest)
         ) {
             val editorMinWidth = (maxWidth - 76.dp).coerceAtLeast(680.dp)
+            val viewportHeight = constraints.maxHeight
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -307,46 +322,69 @@ fun CodeEditorPane(
                     )
                 } else {
                     val linesCount = editorState.draftContent.count { it == '\n' } + 1
+                    val codeStyle = TextStyle(fontFamily = MonoFontFamily, fontSize = 12.sp, lineHeight = 18.sp)
+                    var field by remember(editorState.selectedFileId) {
+                        mutableStateOf(TextFieldValue(editorState.draftContent))
+                    }
+                    // Undo, snippets and reloads change the draft from outside; keep the cursor.
+                    val value = if (field.text == editorState.draftContent) field
+                    else field.copy(text = editorState.draftContent, composition = null)
+                    var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
+                    var focused by remember { mutableStateOf(false) }
+                    val cursor = remember { BringIntoViewRequester() }
+                    // Follow the cursor when it moves and when the keyboard shrinks the viewport.
+                    LaunchedEffect(value.selection, layout, viewportHeight, focused) {
+                        val result = layout ?: return@LaunchedEffect
+                        if (!focused) return@LaunchedEffect
+                        val offset = value.selection.end.coerceIn(0, result.layoutInput.text.length)
+                        val margin = with(density) { 24.dp.toPx() }
+                        cursor.bringIntoView(result.getCursorRect(offset).inflate(margin))
+                    }
+                    val errorColor = MaterialTheme.colorScheme.error
+                    val warnColor = com.example.ui.theme.LocalCodeColors.current.warn
+                    val currentColor = MaterialTheme.colorScheme.onBackground
+                    val numberColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
                     Row {
-                        Column(modifier = Modifier.width(38.dp).padding(end = 8.dp)) {
-                            for (i in 1..linesCount) {
-                                val isErr = activeProblemLines[i]
-                                val numColor = when {
-                                    isErr == true -> MaterialTheme.colorScheme.error
-                                    isErr == false -> com.example.ui.theme.LocalCodeColors.current.warn
-                                    editorState.highlightLine == i -> MaterialTheme.colorScheme.onBackground
-                                    else -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
+                        // One Text with the same style as the code, so numbers can never drift.
+                        Text(
+                            text = buildAnnotatedString {
+                                for (i in 1..linesCount) {
+                                    val isErr = activeProblemLines[i]
+                                    val color = when {
+                                        isErr == true -> errorColor
+                                        isErr == false -> warnColor
+                                        editorState.highlightLine == i -> currentColor
+                                        else -> numberColor
+                                    }
+                                    withStyle(SpanStyle(color = color)) { append(i.toString()) }
+                                    if (i < linesCount) append('\n')
                                 }
-                                Text(
-                                    text = i.toString(),
-                                    fontFamily = MonoFontFamily,
-                                    fontSize = 12.sp,
-                                    lineHeight = 18.sp,
-                                    textAlign = TextAlign.End,
-                                    modifier = Modifier.fillMaxWidth(),
-                                    color = numColor
-                                )
-                            }
-                        }
+                            },
+                            style = codeStyle,
+                            textAlign = TextAlign.End,
+                            modifier = Modifier.width(38.dp).padding(end = 8.dp)
+                        )
                         Box(
                             modifier = Modifier
                                 .width(1.dp)
-                                .height((linesCount * 18).dp)
+                                .height(layout?.let { with(density) { it.size.height.toDp() } } ?: (linesCount * 18).dp)
                                 .background(MaterialTheme.colorScheme.outlineVariant)
                         )
                         Spacer(modifier = Modifier.width(10.dp))
                         BasicTextField(
-                            value = editorState.draftContent,
-                            onValueChange = onDraftChange,
-                            textStyle = TextStyle(
-                                fontFamily = MonoFontFamily,
-                                fontSize = 12.sp,
-                                lineHeight = 18.sp,
-                                color = MaterialTheme.colorScheme.onSurface
-                            ),
+                            value = value,
+                            onValueChange = {
+                                field = it
+                                if (it.text != editorState.draftContent) onDraftChange(it.text)
+                            },
+                            textStyle = codeStyle.copy(color = MaterialTheme.colorScheme.onSurface),
                             cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                            onTextLayout = { layout = it },
+                            // Only a minimum width: long lines scroll sideways instead of wrapping.
                             modifier = Modifier
-                                .width(editorMinWidth)
+                                .widthIn(min = editorMinWidth)
+                                .bringIntoViewRequester(cursor)
+                                .onFocusChanged { focused = it.isFocused }
                                 .testTag("code_editor_textfield")
                         )
                     }

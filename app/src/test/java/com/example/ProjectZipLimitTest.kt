@@ -30,6 +30,7 @@ class ProjectZipLimitTest {
             add("p/data.csv", ByteArray(11 * 1024 * 1024) { '0'.code.toByte() })
             add("p/CMakeLists.txt", "project(p)\n".toByteArray())
             add("p/main/main.c", "void app_main(void) {}\n".toByteArray())
+            add("p/fake.txt", ByteArray(4096).also { java.util.Random(1).nextBytes(it) })
         }
         val resolver = ApplicationProvider.getApplicationContext<Context>().contentResolver
         val uri = Uri.parse("content://test/project.zip")
@@ -38,6 +39,6 @@ class ProjectZipLimitTest {
         val project = ProjectZipManager.importProjectFromZip(resolver, uri).getOrThrow()
 
         assertEquals(setOf("CMakeLists.txt", "main/main.c"), project.files.keys)
-        assertEquals(listOf("data.csv"), project.unsupportedFiles)
+        assertEquals(listOf("data.csv", "fake.txt"), project.unsupportedFiles)
     }
 }

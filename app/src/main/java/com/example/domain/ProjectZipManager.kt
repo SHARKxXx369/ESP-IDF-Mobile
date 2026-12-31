@@ -62,6 +62,10 @@ object ProjectZipManager {
         }
     }
 
+    /** A text extension is not enough. A few stray Latin-1 accents are still accepted. */
+    private fun looksBinary(bytes: ByteArray, text: String): Boolean =
+        bytes.any { it == 0.toByte() } || text.count { it == '\uFFFD' } > text.length / 20
+
     suspend fun importProjectFromZip(
         resolver: ContentResolver,
         sourceUri: Uri,
@@ -98,9 +102,11 @@ object ProjectZipManager {
                                     buffer.write(chunk, 0, read)
                                 }
                                 // A file that does not fit is dropped alone: it does not use up the quota.
-                                if (fits) {
-                                    totalBytes += buffer.size()
-                                    rawEntries[name] = buffer.toString(Charsets.UTF_8.name())
+                                val bytes = buffer.toByteArray()
+                                val text = String(bytes, Charsets.UTF_8)
+                                if (fits && !looksBinary(bytes, text)) {
+                                    totalBytes += bytes.size
+                                    rawEntries[name] = text
                                 } else {
                                     unsupportedFiles.add(name)
                                 }
