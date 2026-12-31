@@ -2,12 +2,13 @@ package com.example.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// Minimalist VS Code / Eclipse Workbench Blue accent (primary)
-val WorkbenchBlue = Color(0xFF007ACC)
-val WorkbenchBlueSoft = Color(0xFF3794FF)
-val WorkbenchBlueContainerDark = Color(0xFF0E2F4A)
-val WorkbenchBlueContainerLight = Color(0xFFDCECFB)
-val WorkbenchBlueDark = Color(0xFF005FB8)
+// Espressif Red accent (primary) on minimalist VS Code / Eclipse surfaces
+val EspressifRed = Color(0xFFE7352C)
+val EspressifRedDark = Color(0xFFC8241C)
+val EspressifRedContainerDark = Color(0xFF3B1715)
+val EspressifRedContainerLight = Color(0xFFFFE5E3)
+val EspressifOnContainerDark = Color(0xFFFFC1BC)
+val EspressifOnContainerLight = Color(0xFF7A140F)
 
 // Subtle Teal/Cyan secondary telemetry accent
 val UartCyan = Color(0xFF4FC1FF)
@@ -25,9 +26,9 @@ val PhosphorGreenContainerLight = Color(0xFFDCFCE7)
 val AmberSolder = Color(0xFFCCA700)
 val AmberSolderDark = Color(0xFF9E6A03)
 
-// Reserved strictly for errors & destructive actions
-val SignalRed = Color(0xFFF44747)
-val SignalRedDark = Color(0xFFC9241C)
+// Reserved strictly for errors & destructive actions (brighter coral-red in dark mode to stay distinct from brand accent)
+val SignalRed = Color(0xFFFF6B6B)
+val SignalRedDark = Color(0xFFB3261E)
 
 // VS Code Dark+ Neutral Charcoal Surfaces
 val VscEditorBg = Color(0xFF1E1E1E)

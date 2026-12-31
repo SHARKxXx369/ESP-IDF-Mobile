@@ -38,10 +38,10 @@ val LocalCodeColors = staticCompositionLocalOf {
 }
 
 private val DarkColorScheme = darkColorScheme(
-    primary = WorkbenchBlueSoft,
-    onPrimary = Color(0xFF06192B),
-    primaryContainer = WorkbenchBlueContainerDark,
-    onPrimaryContainer = Color(0xFFCCE4FF),
+    primary = EspressifRed,
+    onPrimary = Color.White,
+    primaryContainer = EspressifRedContainerDark,
+    onPrimaryContainer = EspressifOnContainerDark,
     secondary = UartCyan,
     onSecondary = Color(0xFF052030),
     secondaryContainer = UartCyanContainerDark,
@@ -64,16 +64,16 @@ private val DarkColorScheme = darkColorScheme(
     outline = VscOutline,
     outlineVariant = VscOutlineVariant,
     error = SignalRed,
-    onError = Color(0xFF2B0000),
-    errorContainer = Color(0xFF4B1818),
-    onErrorContainer = Color(0xFFFFB4AB)
+    onError = Color(0xFF3B0004),
+    errorContainer = Color(0xFF521419),
+    onErrorContainer = Color(0xFFFFC7C4)
 )
 
 private val LightColorScheme = lightColorScheme(
-    primary = WorkbenchBlueDark,
+    primary = EspressifRedDark,
     onPrimary = Color.White,
-    primaryContainer = WorkbenchBlueContainerLight,
-    onPrimaryContainer = WorkbenchBlueDark,
+    primaryContainer = EspressifRedContainerLight,
+    onPrimaryContainer = EspressifOnContainerLight,
     secondary = UartCyanDark,
     onSecondary = Color.White,
     secondaryContainer = UartCyanContainerLight,
