@@ -21,9 +21,9 @@ compilar, flashear y monitor. Responde en español.
 - Un APK compilado en local tiene otra firma: no desinstales la app de un equipo sin
   preguntar, porque se borran el entorno y los proyectos.
 
-## Estado: 7.6.3
+## Estado: 7.6.4
 
-Probado en Galaxy S25 Ultra: instala el entorno, compila, flashea por UART (CP2102) y USB
+La 7.6.4 está publicada en `fase1`. Probado en Galaxy S25 Ultra con la 7.6.3: instala el entorno, compila, flashea por UART (CP2102) y USB
 nativo, monitor.
 
 ## Pruebas pendientes en dispositivo
