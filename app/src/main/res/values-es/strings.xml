@@ -175,7 +175,7 @@
     <string name="monitor_filter_placeholder">Filtrar tag o texto...</string>
     <string name="monitor_paused">PAUSADO</string>
     <string name="monitor_paused_count">PAUSADO (+%1$d)</string>
-    <string name="monitor_empty_listening">Esperando datos serie… Conecta una placa para ver la salida.</string>
+    <string name="monitor_empty_listening">Toca Conectar para ver los datos de tu placa.</string>
     <string name="monitor_command_short">Comando...</string>
     <string name="monitor_command_placeholder">Enviar comando serie...</string>
 
@@ -367,4 +367,30 @@
     <string name="engine_download_stopped">descarga detenida</string>
     <string name="engine_progress">Descarga %1$d %% de %2$d MB</string>
     <string name="engine_incomplete">Descarga incompleta; vuelve a encender para reanudar</string>
+    <string name="steps_title">Primeros pasos</string>
+    <string name="steps_skip">Omitir</string>
+    <string name="steps_done">Listo</string>
+    <string name="steps_pending">Pendiente</string>
+    <string name="steps_engine">Instala el motor de compilación</string>
+    <string name="steps_engine_hint">Descarga ESP-IDF una sola vez (unos 415 MB). Conviene usar Wi-Fi. Si ya está instalado, solo enciéndelo.</string>
+    <string name="steps_engine_busy">Preparándose. Puedes salir de la app; la descarga sigue.</string>
+    <string name="steps_engine_action">Abrir motor</string>
+    <string name="steps_project">Crea un proyecto</string>
+    <string name="steps_project_hint">Empieza con una plantilla, como LED Blink.</string>
+    <string name="steps_project_action">Nuevo proyecto</string>
+    <string name="steps_board">Conecta tu placa</string>
+    <string name="steps_board_hint">Usa un cable USB de datos. Si Android pide permiso, acéptalo.</string>
+    <string name="steps_run">Compila y graba</string>
+    <string name="steps_run_hint">La primera compilación tarda unos minutos; las siguientes son mucho más rápidas.</string>
+    <string name="steps_run_action">Ejecutar</string>
+    <string name="editor_go_projects">Ir a Proyectos</string>
+    <string name="monitor_empty_connected">Conectado. Esperando datos de la placa. Toca EN para reiniciarla.</string>
+    <string name="new_project_more_chips">Para agregar más chips, abre el motor desde la barra de estado superior.</string>
+    <string name="engine_chips_title">Más chips</string>
+    <string name="engine_chips_note">Experimental: probados en chips virtuales, aún no en placas reales.</string>
+    <string name="engine_chips_size">Descarga de %1$d MB, ocupa %2$d MB</string>
+    <string name="engine_chips_install">Instalar</string>
+    <string name="engine_chips_installed">Instalado</string>
+    <string name="engine_pack_loading">Cargando los chips nuevos…</string>
+    <string name="engine_pack_ready">Chips nuevos listos.</string>
 </resources>

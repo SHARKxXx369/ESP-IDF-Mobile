@@ -71,6 +71,7 @@ import com.example.engine.Engine
 import com.example.engine.EngineSheet
 import com.example.engine.startEngine
 import com.example.ui.components.BuildPanelSheet
+import com.example.ui.components.FirstStepsState
 import com.example.ui.components.ServerAssistantSheet
 import com.example.ui.components.ServerStatusBar
 import com.example.ui.screens.EditorScreen
@@ -184,6 +185,8 @@ private fun IdfStudioAppShell(
     val buildPanelState by viewModel.buildPanelState.collectAsStateWithLifecycle()
     val showBuildPanel by viewModel.showBuildPanel.collectAsStateWithLifecycle()
     val showServerAssistant by viewModel.showServerAssistant.collectAsStateWithLifecycle()
+    val showFirstSteps by viewModel.showFirstSteps.collectAsStateWithLifecycle()
+    val engineState by Engine.states.collectAsStateWithLifecycle()
     val uiScope = androidx.compose.runtime.rememberCoroutineScope()
 
     // Keep screen on while flashing or probing over USB
@@ -381,7 +384,16 @@ private fun IdfStudioAppShell(
                             onExportZip = { proj, uri ->
                                 viewModel.exportProjectZip(context.contentResolver, proj, uri)
                             },
-                            onOpenFlasher = { navigateTo(AppDestination.FLASHER) }
+                            onOpenFlasher = { navigateTo(AppDestination.FLASHER) },
+                            firstSteps = if (!showFirstSteps) null else FirstStepsState(
+                                engineReady = buildPanelState.serverStatus is ServerStatus.Connected ||
+                                    buildPanelState.serverStatus is ServerStatus.Building,
+                                engineBusy = engineState == Engine.State.INSTALLING || engineState == Engine.State.STARTING,
+                                hasProject = projects.isNotEmpty(),
+                                boardConnected = usbDevices.isNotEmpty()
+                            ),
+                            onOpenEngine = { viewModel.setShowServerAssistant(true) },
+                            onDismissFirstSteps = viewModel::finishFirstSteps
                         )
                     }
 
@@ -407,7 +419,8 @@ private fun IdfStudioAppShell(
                             onSavePartitions = viewModel::savePartitions,
                             onChangeFlashSize = viewModel::setProjectFlashSize,
                             onConfirmPartitionResize = viewModel::confirmPartitionResize,
-                            onDismissPartitionResize = viewModel::dismissPartitionResize
+                            onDismissPartitionResize = viewModel::dismissPartitionResize,
+                            onOpenProjects = { navigateTo(AppDestination.PROJECTS) }
                         )
                     }
 

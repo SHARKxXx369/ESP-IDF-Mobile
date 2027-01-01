@@ -80,15 +80,25 @@ fun EditorScreen(
     onChangeFlashSize: (Int) -> Unit,
     onConfirmPartitionResize: (Boolean) -> Unit,
     onDismissPartitionResize: () -> Unit,
+    onOpenProjects: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     if (activeProject == null) {
         Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text(
-                text = stringResource(R.string.error_no_active_project),
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            Column(
+                modifier = Modifier.padding(24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text(
+                    text = stringResource(R.string.error_no_active_project),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                androidx.compose.material3.Button(onClick = onOpenProjects) {
+                    Text(stringResource(R.string.editor_go_projects))
+                }
+            }
         }
         return
     }

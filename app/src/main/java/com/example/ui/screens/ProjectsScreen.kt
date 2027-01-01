@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import com.example.ui.components.FirstStepsState
+import com.example.ui.components.FirstStepsCard
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -99,6 +101,9 @@ fun ProjectsScreen(
     onImportZip: (android.net.Uri) -> Unit,
     onExportZip: (EspProjectEntity, android.net.Uri) -> Unit,
     onOpenFlasher: () -> Unit,
+    firstSteps: FirstStepsState? = null,
+    onOpenEngine: () -> Unit = {},
+    onDismissFirstSteps: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var showNewSheet by remember { mutableStateOf(false) }
@@ -145,6 +150,18 @@ fun ProjectsScreen(
                     onImportZip = { importZipLauncher.launch(arrayOf("application/zip", "application/octet-stream")) },
                     onOpenFlasher = onOpenFlasher
                 )
+            }
+
+            if (firstSteps != null) {
+                item(key = "first_steps") {
+                    FirstStepsCard(
+                        state = firstSteps,
+                        onOpenEngine = onOpenEngine,
+                        onNewProject = { showNewSheet = true },
+                        onRun = { onBuildRun(BuildMode.BUILD_AND_RUN) },
+                        onDismiss = onDismissFirstSteps
+                    )
+                }
             }
 
             // Section Header
@@ -200,6 +217,9 @@ fun ProjectsScreen(
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
+                            Button(onClick = { showNewSheet = true }) {
+                                Text(stringResource(R.string.steps_project_action))
+                            }
                         }
                     }
                 }
@@ -697,6 +717,13 @@ private fun NewProjectSheetContent(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+            if (EspTarget.entries.any { t -> supportedTargets.none { it.equals(t.id, ignoreCase = true) } }) {
+                Text(
+                    text = stringResource(R.string.new_project_more_chips),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
         }
 
         if (targetProfiles.isNotEmpty()) {

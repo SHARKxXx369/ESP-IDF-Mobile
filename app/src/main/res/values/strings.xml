@@ -176,7 +176,7 @@
     <string name="monitor_filter_placeholder">Filter tag or text...</string>
     <string name="monitor_paused">PAUSED</string>
     <string name="monitor_paused_count">PAUSED (+%1$d)</string>
-    <string name="monitor_empty_listening">Listening on serial... Connect a board to view live output.</string>
+    <string name="monitor_empty_listening">Tap Connect to view live output from your board.</string>
     <string name="monitor_command_short">Command...</string>
     <string name="monitor_command_placeholder">Send serial command...</string>
 
@@ -368,4 +368,30 @@
     <string name="engine_download_stopped">download stopped</string>
     <string name="engine_progress">Downloaded %1$d %% of %2$d MB</string>
     <string name="engine_incomplete">Incomplete download; turn the engine on again to resume</string>
+    <string name="steps_title">First steps</string>
+    <string name="steps_skip">Skip</string>
+    <string name="steps_done">Done</string>
+    <string name="steps_pending">Pending</string>
+    <string name="steps_engine">Install the build engine</string>
+    <string name="steps_engine_hint">It downloads ESP-IDF once (about 415 MB). Wi-Fi recommended. If it is already installed, just turn it on.</string>
+    <string name="steps_engine_busy">Getting ready. You can leave the app; the download continues.</string>
+    <string name="steps_engine_action">Open engine</string>
+    <string name="steps_project">Create a project</string>
+    <string name="steps_project_hint">Start from a template, such as LED Blink.</string>
+    <string name="steps_project_action">New project</string>
+    <string name="steps_board">Connect your board</string>
+    <string name="steps_board_hint">Use a USB data cable. If Android asks for permission, accept it.</string>
+    <string name="steps_run">Build and flash</string>
+    <string name="steps_run_hint">The first build takes a few minutes; the next ones are much faster.</string>
+    <string name="steps_run_action">Run</string>
+    <string name="editor_go_projects">Go to Projects</string>
+    <string name="monitor_empty_connected">Connected. Waiting for output from the board. Tap EN to restart it.</string>
+    <string name="new_project_more_chips">To add more chips, open the engine from the top status bar.</string>
+    <string name="engine_chips_title">More chips</string>
+    <string name="engine_chips_note">Experimental: tested on virtual chips, not yet on real boards.</string>
+    <string name="engine_chips_size">%1$d MB download, %2$d MB installed</string>
+    <string name="engine_chips_install">Install</string>
+    <string name="engine_chips_installed">Installed</string>
+    <string name="engine_pack_loading">Loading the new chips…</string>
+    <string name="engine_pack_ready">New chips ready.</string>
 </resources>

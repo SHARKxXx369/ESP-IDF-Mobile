@@ -1,5 +1,9 @@
 package com.example.engine
 
+import com.example.domain.EspTarget
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.res.stringResource
 import com.example.R
 import android.Manifest
@@ -43,6 +47,13 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 fun startEngine(context: Context) {
     Engine.stoppedByUser = false
     ContextCompat.startForegroundService(context, Intent(context, EngineService::class.java))
+}
+
+private fun installPack(context: Context, id: String) {
+    Engine.stoppedByUser = false
+    ContextCompat.startForegroundService(
+        context, Intent(context, EngineService::class.java).putExtra(EngineService.PACK, id)
+    )
 }
 
 private fun stopEngine(context: Context) {
@@ -110,6 +121,7 @@ fun EngineSheet(onDismiss: () -> Unit) {
             ) {
                 Text(if (running) stringResource(R.string.engine_turn_off) else if (installed) stringResource(R.string.engine_turn_on) else stringResource(R.string.engine_install_start))
             }
+            if (installed) ChipPacks(changes)
             if (lastLines.isNotBlank()) {
                 Text(lastLines, style = MaterialTheme.typography.labelSmall, fontFamily = FontFamily.Monospace)
             }
@@ -142,5 +154,48 @@ fun EngineSheet(onDismiss: () -> Unit) {
                 }
             }
         )
+    }
+}
+
+/** Chips que se pueden añadir al motor. Los que no se han probado en una placa real se marcan como experimentales. */
+@Composable
+private fun ChipPacks(changes: Long) {
+    val context = LocalContext.current
+    val packs = remember { Engine.packs(context) }
+    if (packs.isEmpty()) return
+    val installing by Engine.installingPack.collectAsStateWithLifecycle()
+    Text(stringResource(R.string.engine_chips_title), style = MaterialTheme.typography.titleMedium)
+    Text(
+        stringResource(R.string.engine_chips_note),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant
+    )
+    packs.forEach { pack ->
+        val done = remember(changes, installing) { Engine.packInstalled(context, pack) }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    pack.targets.joinToString(", ") { EspTarget.fromId(it).displayName },
+                    style = MaterialTheme.typography.bodyLarge
+                )
+                Text(
+                    stringResource(R.string.engine_chips_size, pack.size / 1_000_000, pack.unpacked / 1_000_000),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            when {
+                installing == pack.id -> CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
+                done -> Text(stringResource(R.string.engine_chips_installed), color = MaterialTheme.colorScheme.tertiary)
+                else -> OutlinedButton(
+                    enabled = installing == null,
+                    onClick = { installPack(context, pack.id) }
+                ) { Text(stringResource(R.string.engine_chips_install)) }
+            }
+        }
     }
 }

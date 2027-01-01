@@ -127,12 +127,65 @@ object Engine {
         update(State.INSTALLING, null)
         val meta = meta(c)
         val sha = meta.getProperty("sha256")
-        val size = meta.getProperty("size").toLong()
         val archive = File(c.filesDir, "rootfs.tar.gz")
-        val need = meta.getProperty("unpacked").toLong() + size - archive.length()
+        fetch(c, meta.getProperty("url"), archive, sha, meta.getProperty("size").toLong(), meta.getProperty("unpacked").toLong(), cancelled)
+        say(c.getString(R.string.engine_unpacking))
+        marker(c).delete()
+        run(c, "/system/bin/rm", "-rf", rootfs(c).absolutePath) // no sigue enlaces fuera del rootfs
+        rootfs(c).mkdirs()
+        run(c, "/system/bin/tar", "-xzf", archive.absolutePath, "-C", rootfs(c).absolutePath)
+        marker(c).writeText(sha)
+        archive.delete()
+        say(c.getString(R.string.engine_installed))
+    }
+
+    /** Herramientas de otros chips, que se instalan encima del entorno sin volver a descargarlo. */
+    data class ChipPack(val id: String, val targets: List<String>, val url: String, val sha256: String, val size: Long, val unpacked: Long)
+
+    /** Paquete que se está instalando, o null. */
+    val installingPack = MutableStateFlow<String?>(null)
+    /** Cambia cuando el servidor ya puede compilar para chips nuevos. */
+    val packsReady = MutableStateFlow(0)
+
+    fun parsePacks(text: String): List<ChipPack> {
+        val p = Properties().apply { load(text.reader()) }
+        return p.stringPropertyNames().filter { it.endsWith(".targets") }.map { it.removeSuffix(".targets") }.sorted().map { id ->
+            ChipPack(
+                id, p.getProperty("$id.targets").split(","), p.getProperty("$id.url"), p.getProperty("$id.sha256"),
+                p.getProperty("$id.size").toLong(), p.getProperty("$id.unpacked").toLong()
+            )
+        }
+    }
+
+    fun packs(c: Context): List<ChipPack> = runCatching {
+        parsePacks(c.assets.open("chips.properties").bufferedReader().use { it.readText() })
+    }.getOrDefault(emptyList())
+
+    /** Vive dentro del rootfs: si el entorno se reinstala, los paquetes vuelven a pedirse. El servidor lee la primera línea. */
+    private fun packMarker(c: Context, pack: ChipPack) = File(rootfs(c), "root/.espressif/chips/${pack.id}.txt")
+    fun packInstalled(c: Context, pack: ChipPack) = packMarker(c, pack).exists()
+
+    fun installPack(c: Context, pack: ChipPack, cancelled: () -> Boolean) {
+        if (packInstalled(c, pack)) return
+        val archive = File(c.filesDir, "chips-${pack.id}.tar.gz")
+        fetch(c, pack.url, archive, pack.sha256, pack.size, pack.unpacked, cancelled)
+        say(c.getString(R.string.engine_unpacking))
+        run(c, "/system/bin/tar", "-xzf", archive.absolutePath, "-C", rootfs(c).absolutePath)
+        packMarker(c, pack).apply {
+            parentFile!!.mkdirs()
+            val tmp = File(path + ".nuevo")
+            tmp.writeText(pack.targets.joinToString(",") + "\n" + pack.sha256 + "\n")
+            if (!tmp.renameTo(this)) throw IllegalStateException(c.getString(R.string.engine_server_update))
+        }
+        archive.delete()
+    }
+
+    /** Descarga (o reanuda) un archivo y comprueba su huella antes de usarlo. */
+    private fun fetch(c: Context, url: String, archive: File, sha: String, size: Long, unpacked: Long, cancelled: () -> Boolean) {
+        val need = unpacked + size - archive.length()
         val free = StatFs(c.filesDir.absolutePath).availableBytes
         if (free < need) throw IllegalStateException(c.getString(R.string.engine_no_space, (need - free) / 1_000_000))
-        download(c, meta.getProperty("url"), archive, size, cancelled)
+        download(c, url, archive, size, cancelled)
         say(c.getString(R.string.engine_verifying))
         val digest = MessageDigest.getInstance("SHA-256")
         FileInputStream(archive).use { input ->
@@ -149,14 +202,6 @@ object Engine {
             throw IllegalStateException(c.getString(R.string.engine_corrupt))
         }
         if (cancelled()) throw InterruptedException(c.getString(R.string.engine_install_stopped))
-        say(c.getString(R.string.engine_unpacking))
-        marker(c).delete()
-        run(c, "/system/bin/rm", "-rf", rootfs(c).absolutePath) // no sigue enlaces fuera del rootfs
-        rootfs(c).mkdirs()
-        run(c, "/system/bin/tar", "-xzf", archive.absolutePath, "-C", rootfs(c).absolutePath)
-        marker(c).writeText(sha)
-        archive.delete()
-        say(c.getString(R.string.engine_installed))
     }
 
     /** El servidor viaja en el APK: así una corrección no obliga a descargar el entorno de nuevo. */

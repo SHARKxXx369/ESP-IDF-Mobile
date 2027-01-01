@@ -473,7 +473,9 @@ fun MonitorScreen(
                     if (filteredLogs.isEmpty()) {
                         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                             Text(
-                                text = stringResource(R.string.monitor_empty_listening),
+                                text = stringResource(
+                                    if (connectedDevice != null) R.string.monitor_empty_connected else R.string.monitor_empty_listening
+                                ),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.padding(20.dp)

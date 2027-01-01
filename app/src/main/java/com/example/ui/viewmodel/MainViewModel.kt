@@ -80,6 +80,16 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
     private val _darkTheme = MutableStateFlow(container.prefs.getBoolean("dark_theme", true))
     val darkTheme: StateFlow<Boolean> = _darkTheme.asStateFlow()
 
+    /** The guide stays until the first successful flash or until the user skips it. */
+    private val _showFirstSteps = MutableStateFlow(!container.prefs.getBoolean("first_steps_done", false))
+    val showFirstSteps: StateFlow<Boolean> = _showFirstSteps.asStateFlow()
+
+    fun finishFirstSteps() {
+        if (!_showFirstSteps.value) return
+        container.prefs.edit().putBoolean("first_steps_done", true).apply()
+        _showFirstSteps.value = false
+    }
+
     private val _snackbarMessage = MutableStateFlow<String?>(null)
     val snackbarMessage: StateFlow<String?> = _snackbarMessage.asStateFlow()
 
@@ -159,6 +169,9 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
             Engine.states.collect { if (it == Engine.State.READY) buildController.refreshHealth() }
         }
         viewModelScope.launch {
+            Engine.packsReady.collect { if (it > 0) buildController.refreshHealth() }
+        }
+        viewModelScope.launch {
             repo.ensureInitialStarterProject()
             val migrated = repo.migrateLegacySdkConfigIfNeeded()
             if (migrated > 0) {
@@ -170,6 +183,7 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
             container.prefs.edit().putInt("last_detected_flash_mb", mb).apply()
         }
         flasher.onFlashSucceeded = { rebooted ->
+            finishFirstSteps()
             reconnectingAfterFlash = rebooted
             _openMonitorEvent.value = System.currentTimeMillis()
             viewModelScope.launch {

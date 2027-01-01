@@ -25,6 +25,10 @@ class EngineService : Service() {
     private val wake by lazy {
         getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "idfmotor:build").apply { setReferenceCounted(false) }
     }
+    private val packWake by lazy {
+        getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "idfmotor:chips").apply { setReferenceCounted(false) }
+    }
+
     private val home get() = File(Engine.rootfs(this), "root/.idf-mobile")
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -35,9 +39,12 @@ class EngineService : Service() {
         startForeground(1, notification(getString(R.string.engine_initializing)))
         if (intent?.action == STOP) {
             shutdown()
-        } else if (worker?.isAlive != true) {
-            stopping = false
-            worker = thread { serve() }
+        } else {
+            if (worker?.isAlive != true) {
+                stopping = false
+                worker = thread { serve() }
+            }
+            intent?.getStringExtra(PACK)?.let { installPack(it) }
         }
         return START_NOT_STICKY
     }
@@ -87,21 +94,53 @@ class EngineService : Service() {
         }
     }
 
+    /** Añade un chip con el motor encendido; el servidor lo detecta solo, sin reiniciarse. */
+    private fun installPack(id: String) {
+        val pack = Engine.packs(this).firstOrNull { it.id == id } ?: return
+        if (!Engine.installed(this) || !Engine.installingPack.compareAndSet(null, id)) return
+        thread {
+            try {
+                // La descarga sigue con la pantalla apagada.
+                packWake.acquire(60 * 60 * 1000L)
+                Engine.installPack(this, pack) { stopping }
+                Engine.say(getString(R.string.engine_pack_loading))
+                for (i in 0 until 60) {
+                    if (stopping) break
+                    val targets = health()?.optJSONArray("targets")?.toString().orEmpty()
+                    if (pack.targets.all { "\"$it\"" in targets }) {
+                        Engine.say(getString(R.string.engine_pack_ready))
+                        break
+                    }
+                    Thread.sleep(2000)
+                }
+                Engine.packsReady.value++
+            } catch (e: Exception) {
+                Engine.say("Error: ${e.message}")
+            } finally {
+                if (packWake.isHeld) packWake.release()
+                Engine.installingPack.value = null
+                Engine.update()
+            }
+        }
+    }
+
+    private fun health(): JSONObject? = try {
+        val token = File(home, "token").readText().trim()
+        val conn = URL("http://127.0.0.1:8765/health").openConnection() as HttpURLConnection
+        conn.connectTimeout = 2000
+        conn.readTimeout = 2000
+        conn.setRequestProperty("Authorization", "Bearer $token")
+        JSONObject(conn.inputStream.bufferedReader().readText())
+    } catch (e: Exception) {
+        null
+    }
+
     /** Consulta /health para saber si compila y mantener la CPU despierta solo entonces. */
     private fun watch(p: Process) {
         while (p.isAlive) {
             Thread.sleep(3000)
             if (Engine.state != State.READY && Engine.state != State.BUILDING) continue
-            val busy = try {
-                val token = File(home, "token").readText().trim()
-                val conn = URL("http://127.0.0.1:8765/health").openConnection() as HttpURLConnection
-                conn.connectTimeout = 2000
-                conn.readTimeout = 2000
-                conn.setRequestProperty("Authorization", "Bearer $token")
-                JSONObject(conn.inputStream.bufferedReader().readText()).optBoolean("busy")
-            } catch (e: Exception) {
-                continue
-            }
+            val busy = health()?.optBoolean("busy") ?: continue
             // Se renueva en cada consulta: una compilación larga no pierde el wakelock.
             if (busy) wake.acquire(10 * 60 * 1000L)
             if (busy && Engine.state == State.READY) {
@@ -167,6 +206,7 @@ class EngineService : Service() {
 
     companion object {
         const val STOP = "stop"
+        const val PACK = "pack"
         private const val CHANNEL = "engine"
         private val installLock = Any()
     }
