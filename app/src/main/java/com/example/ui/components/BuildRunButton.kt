@@ -85,7 +85,7 @@ fun BuildRunSplitButton(
                     }
                     Spacer(modifier = Modifier.width(4.dp))
                     Text(
-                        text = if (compact) "Run" else stringResource(R.string.action_build_and_run),
+                        text = if (compact) stringResource(R.string.action_run_compact) else stringResource(R.string.action_build_and_run),
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1

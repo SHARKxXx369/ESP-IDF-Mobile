@@ -15,6 +15,8 @@
     <string name="cd_save_file">Save current file</string>
     <string name="cd_add_file">Add new file to project</string>
     <string name="cd_delete_file">Delete file</string>
+    <string name="cd_delete_partition">Delete partition</string>
+    <string name="cd_clear_segment_file">Clear selected file</string>
     <string name="cd_undo">Undo edit</string>
     <string name="cd_redo">Redo edit</string>
     <string name="cd_toggle_preview">Toggle syntax preview</string>
@@ -44,6 +46,7 @@
     <string name="error_no_active_project">Select or create a project in Projects first.</string>
     <string name="msg_file_saved">File saved</string>
     <string name="msg_copied">Copied to clipboard</string>
+    <string name="msg_build_log_copied">Build log copied</string>
     <string name="action_import_build_folder">Import build folder</string>
     <string name="cd_clear_imported_build">Clear imported build folder metadata</string>
     <string name="cd_pause_logs">Pause serial monitor</string>
@@ -65,4 +68,217 @@
     <string name="msg_idf_motor_opened">Opened IDF Motor. Tap \"Encender motor\" and return here.</string>
     <string name="msg_idf_motor_not_installed">IDF Motor is not installed. Download it from the GitHub release.</string>
     <string name="msg_idf_motor_download_failed">Could not open the download link in a browser.</string>
+
+    <!-- Common -->
+    <string name="action_cancel">Cancel</string>
+    <string name="action_delete">Delete</string>
+    <string name="action_create">Create</string>
+    <string name="action_add">Add</string>
+    <string name="action_copy">Copy</string>
+    <string name="action_run_compact">Run</string>
+    <string name="action_connect">Connect</string>
+    <string name="action_disconnect">Disconnect</string>
+    <string name="action_jump_to_latest">Jump to latest</string>
+    <string name="action_scan_usb">Scan USB-OTG Bus</string>
+    <string name="label_error">Error</string>
+    <string name="label_warning">Warning</string>
+    <string name="label_all">All</string>
+    <string name="label_all_upper">ALL</string>
+
+    <!-- Plurals -->
+    <plurals name="projects_count">
+        <item quantity="one">%1$d project</item>
+        <item quantity="other">%1$d projects</item>
+    </plurals>
+    <plurals name="files_count">
+        <item quantity="one">%1$d file</item>
+        <item quantity="other">%1$d files</item>
+    </plurals>
+    <plurals name="devices_detected">
+        <item quantity="one">%1$d device detected</item>
+        <item quantity="other">%1$d devices detected</item>
+    </plurals>
+
+    <!-- Projects -->
+    <string name="projects_section_workspace">WORKSPACE PROJECTS</string>
+    <string name="projects_total_count">%1$d total</string>
+    <string name="projects_usb_ready">%1$d USB READY</string>
+    <string name="projects_usb_standby">USB STANDBY</string>
+    <string name="projects_local_workspace">%1$s • Local workspace</string>
+    <string name="action_new_compact">New</string>
+    <string name="action_import_compact">Import</string>
+    <string name="action_flash_compact">Flash</string>
+    <string name="projects_card_meta">%1$s • %2$s</string>
+    <string name="projects_delete_title">Delete project?</string>
+    <string name="projects_delete_message">Remove \"%1$s\" and all of its local source, sdkconfig, and partition files?</string>
+    <string name="new_project_title">Create ESP-IDF Project</string>
+    <string name="new_project_name_label">Project name (snake_case)</string>
+    <string name="new_project_target_chip">TARGET CHIP</string>
+    <string name="new_project_server_targets">Your build server compiles for: %1$s</string>
+    <string name="new_project_board_profile">BOARD PROFILE</string>
+    <string name="new_project_detected_flash">%1$s • Detected: %2$d MB</string>
+    <string name="new_project_flash_mb">%1$s • Flash: %2$d MB</string>
+    <string name="new_project_starter_template">STARTER TEMPLATE</string>
+    <string name="new_project_led_gpio">LED GPIO</string>
+    <string name="action_create_project">Create Project</string>
+
+    <!-- Editor -->
+    <string name="editor_flash_mb">%1$d MB Flash</string>
+    <string name="editor_idf_flash_mb">IDF %1$s • %2$d MB Flash</string>
+    <string name="editor_tab_code">Code</string>
+    <string name="editor_tab_partitions">Partitions</string>
+    <string name="partition_resize_title">Custom partition table detected</string>
+    <string name="partition_resize_message">Changing flash size to %1$d MB will NOT silently overwrite your custom partitions.csv. Review the proposed table below:</string>
+    <string name="partition_resize_keep">Keep current partitions.csv</string>
+    <string name="partition_resize_replace">Replace table</string>
+
+    <!-- Code Editor -->
+    <string name="editor_mode_highlighted">Highlighted</string>
+    <string name="editor_mode_editing">Editing</string>
+    <string name="editor_snippets_label">SNIPPETS</string>
+    <string name="editor_add_file_title">Add Project File</string>
+    <string name="editor_add_file_hint">Enter a path relative to the project root (e.g., main/sensor.c or main/config.h).</string>
+    <string name="editor_delete_file_title">Delete file?</string>
+    <string name="editor_delete_file_message">Remove \"%1$s\" from this project?</string>
+
+    <!-- sdkconfig -->
+    <string name="sdkconfig_search_placeholder">Search CONFIG_ keys...</string>
+    <string name="sdkconfig_flash_size_title">Flash Size</string>
+    <string name="sdkconfig_flash_mode_title">Flash Mode</string>
+    <string name="sdkconfig_log_level_title">Default Log Level</string>
+    <string name="sdkconfig_no_matches">No matching sdkconfig entries.</string>
+
+    <!-- Partition table -->
+    <string name="partitions_map_title">FLASH MEMORY MAP</string>
+    <string name="partitions_legend_app">App</string>
+    <string name="partitions_legend_nvs">NVS / Boot</string>
+    <string name="partitions_legend_data">FS / Data</string>
+    <string name="partitions_all_aligned">All offsets aligned (4 KB data / 64 KB app). No overlaps detected.</string>
+    <string name="partitions_action_add">Add Partition</string>
+    <string name="partitions_action_auto_align">Auto-Align</string>
+    <string name="partitions_delete_title">Delete partition?</string>
+    <string name="partitions_delete_message">Remove partition \"%1$s\" (%2$s/%3$s) from partitions.csv?</string>
+    <string name="partitions_add_dialog_title">Add Partition Entry</string>
+    <string name="partitions_field_name">Name</string>
+    <string name="partitions_field_subtype">SubType (e.g. ota_0, nvs, spiffs)</string>
+    <string name="partitions_field_offset">Offset (hex)</string>
+    <string name="partitions_field_size">Size (hex / K / M)</string>
+
+    <!-- Monitor -->
+    <string name="monitor_title_fallback">Serial Monitor</string>
+    <string name="monitor_status_native_usb">%1$s • Native USB</string>
+    <string name="monitor_status_uart">%1$s • %2$d 8N1</string>
+    <string name="monitor_status_detected">%1$s • %2$s</string>
+    <string name="monitor_status_disconnected">Disconnected • Waiting for USB-OTG</string>
+    <string name="monitor_baud_item">%1$d baud</string>
+    <string name="monitor_flashing">Flashing</string>
+    <string name="monitor_filter_short">Filter...</string>
+    <string name="monitor_filter_placeholder">Filter tag or text...</string>
+    <string name="monitor_paused">PAUSED</string>
+    <string name="monitor_paused_count">PAUSED (+%1$d)</string>
+    <string name="monitor_empty_listening">Listening on serial... Connect a board to view live output.</string>
+    <string name="monitor_command_short">Command...</string>
+    <string name="monitor_command_placeholder">Send serial command...</string>
+
+    <!-- Flasher -->
+    <string name="flasher_rom_magic">ROM magic %1$s</string>
+    <string name="flasher_rom_magic_size">ROM magic %1$s • %2$d MB flash</string>
+    <string name="flasher_probe_chip">Probe Chip</string>
+    <string name="flasher_segments_header">FIRMWARE SEGMENTS (.BIN)</string>
+    <string name="flasher_add_offset">Offset</string>
+    <string name="flasher_cd_chip_mismatch">Chip mismatch error</string>
+    <string name="flasher_chip_mismatch">MISMATCH vs %1$s</string>
+    <string name="flasher_options_header">FLASHER OPTIONS</string>
+    <string name="flasher_native_usb_note">Native USB-CDC active (baud rate selector hidden)</string>
+    <string name="flasher_hard_reset_title">Hard reset after flash</string>
+    <string name="flasher_hard_reset_subtitle">Pulses RTS/EN pin to boot new firmware</string>
+    <string name="flasher_button_busy">Flashing ROM...</string>
+    <string name="flasher_button_idle">Flash Firmware over USB-OTG</string>
+    <string name="flasher_console_header">ESPTOOL ROM CONSOLE</string>
+    <string name="flasher_offset_label">Offset</string>
+    <string name="flasher_select_bin">Select .bin</string>
+    <string name="flasher_magic_valid">%1$s • Valid ESP image header (0xE9)</string>
+    <string name="flasher_magic_invalid">%1$s • Non-0xE9 header (verify offset)</string>
+    <string name="flasher_magic_ready">%1$s • Ready</string>
+
+    <!-- Tools -->
+    <string name="tools_cli_set_target">Set target</string>
+    <string name="tools_cli_configure">Configure</string>
+    <string name="tools_cli_build">Build firmware</string>
+    <string name="tools_cli_flash_monitor">Flash + monitor</string>
+    <string name="tools_cli_monitor">Monitor only</string>
+    <string name="tools_cli_erase_flash">Erase flash</string>
+    <string name="tools_cli_esptool">Flash via esptool</string>
+    <string name="tools_theme_title">Workbench Dark Theme</string>
+    <string name="tools_theme_dark_active">VS Code Dark+ active</string>
+    <string name="tools_theme_light_active">Eclipse Light+ active</string>
+    <string name="tools_chip_section">CHIP REFERENCE &amp; CLI BUILDER</string>
+    <string name="tools_chip_specs">%1$s • %2$s • Up to %3$d MHz</string>
+    <string name="tools_chip_wireless_boot">%1$s • Bootloader @ 0x%2$s</string>
+    <string name="tools_cli_header">idf.py Command Snippets</string>
+    <string name="tools_copied_item">Copied: %1$s</string>
+    <string name="tools_pins_header">%1$s GPIO &amp; STRAPPING PINS</string>
+    <string name="tools_bridges_header">SUPPORTED USB-TO-UART BRIDGES</string>
+
+    <!-- Build Panel -->
+    <string name="build_cancel_flash_title">Cancel flashing?</string>
+    <string name="build_cancel_flash_message">Interrupting a flash in progress leaves incomplete firmware on the chip. You can re-flash safely afterwards.</string>
+    <string name="build_cancel_flash_confirm">Cancel flash</string>
+    <string name="build_keep_flashing">Keep flashing</string>
+    <string name="build_steps_progress">%1$d/%2$d steps</string>
+    <string name="build_app_size">App size</string>
+    <string name="build_tab_problems">Problems (%1$d)</string>
+    <string name="build_tab_log">Log (%1$d)</string>
+    <string name="build_no_problems">No compiler errors or warnings.</string>
+    <string name="build_log_count">Showing last %1$d lines (cap 2000)</string>
+    <string name="build_log_empty">No build output yet.</string>
+    <string name="build_state_idle">Build Panel</string>
+    <string name="build_state_saving">Saving draft...</string>
+    <string name="build_state_uploading">Uploading %1$s...</string>
+    <string name="build_state_building">Building (%1$s)...</string>
+    <string name="build_state_downloading">Downloading artifacts...</string>
+    <string name="build_state_probing">Probing %1$s...</string>
+    <string name="build_state_flashing_seg">Flashing %1$s...</string>
+    <string name="build_state_flashing">Flashing...</string>
+    <string name="build_state_verifying_seg">Verifying %1$s MD5...</string>
+    <string name="build_state_verifying">Verifying MD5...</string>
+    <string name="build_state_ready_to_flash">Build ready to flash</string>
+    <string name="build_state_complete">Build &amp; Run complete</string>
+    <string name="build_state_failed">Failed: %1$s</string>
+
+    <!-- Server Status Bar -->
+    <string name="server_building_idf">Building • IDF %1$s</string>
+    <string name="server_building">Building...</string>
+    <string name="server_connected_idf">IDF %1$s • Connected</string>
+    <string name="server_connected">Connected</string>
+    <string name="server_unpaired">Server unpaired • Tap to pair</string>
+    <string name="server_off">Build server off</string>
+    <string name="server_problems_button">Problems</string>
+    <string name="server_flash_ready_button">Flash ready</string>
+    <string name="server_output_button">Output</string>
+
+    <!-- Server Assistant -->
+    <string name="assistant_title">Build Server Setup</string>
+    <string name="assistant_motor_installed">IDF Motor installed</string>
+    <string name="assistant_motor_detected">%1$s detected</string>
+    <string name="assistant_motor_missing">Install IDF Motor to run the build server</string>
+    <string name="assistant_server_responding">Server responding</string>
+    <string name="assistant_server_no_response">No response on http://127.0.0.1:8765 (retrying every 2s)</string>
+    <string name="assistant_server_online_version">Online (v%1$s)</string>
+    <string name="assistant_server_online_idf">Online • IDF %1$s</string>
+    <string name="assistant_server_online_building">Online • Building</string>
+    <string name="assistant_paired">Paired</string>
+    <string name="assistant_paired_detail">Bearer token accepted</string>
+    <string name="assistant_pair_hint">Enter the 6-digit code shown by IDF Motor</string>
+    <string name="assistant_board_detected">Board detected</string>
+    <string name="assistant_board_optional">Optional for Build only; connect via USB-OTG to flash</string>
+    <string name="assistant_open_motor_hint">Open IDF Motor, tap \"Encender motor\", then return here and enter the 6-digit code. This screen checks http://127.0.0.1:8765 every 2 seconds.</string>
+    <string name="assistant_install_motor_hint">Install IDF Motor (%1$s) from:\n%2$s\nThen open it, tap \"Encender motor\", and return here to enter the 6-digit code.</string>
+    <string name="assistant_pair_title">Pair with IDF Motor</string>
+    <string name="assistant_pair_code_label">6-digit code</string>
+    <string name="assistant_ready_idf">Ready to build • ESP-IDF %1$s</string>
+    <string name="assistant_targets">Targets: %1$s</string>
+    <string name="assistant_check_now">Check server now</string>
+    <string name="assistant_cd_verified">Verified</string>
+    <string name="assistant_cd_not_verified">Not verified</string>
 </resources>

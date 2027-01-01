@@ -131,9 +131,10 @@ fun EditorScreen(
                     )
                     val idfLabel = activeProject.idfVersion.takeIf { it.isNotBlank() && it != "v5.3.1" }
                     Text(
-                        text = buildString {
-                            if (idfLabel != null) append("IDF $idfLabel • ")
-                            append("${activeProject.flashSizeMb} MB Flash")
+                        text = if (idfLabel != null) {
+                            stringResource(R.string.editor_idf_flash_mb, idfLabel, activeProject.flashSizeMb)
+                        } else {
+                            stringResource(R.string.editor_flash_mb, activeProject.flashSizeMb)
                         },
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -154,9 +155,17 @@ fun EditorScreen(
             }
 
             val tabLabels = if (isCompactPhone) {
-                listOf("Code", "sdkconfig", "Partitions")
+                listOf(
+                    stringResource(R.string.editor_tab_code),
+                    "sdkconfig",
+                    stringResource(R.string.editor_tab_partitions)
+                )
             } else {
-                listOf("Code", "sdkconfig.defaults", "Partitions")
+                listOf(
+                    stringResource(R.string.editor_tab_code),
+                    "sdkconfig.defaults",
+                    stringResource(R.string.editor_tab_partitions)
+                )
             }
             val tabs: @Composable () -> Unit = {
                 tabLabels.forEachIndexed { idx, label ->
@@ -264,14 +273,14 @@ fun EditorScreen(
     if (pendingPartitionResize != null) {
         AlertDialog(
             onDismissRequest = onDismissPartitionResize,
-            title = { Text("Custom partition table detected") },
+            title = { Text(stringResource(R.string.partition_resize_title)) },
             text = {
                 Column(
                     modifier = Modifier.verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Text(
-                        text = "Changing flash size to ${pendingPartitionResize.newFlashSizeMb} MB will NOT silently overwrite your custom partitions.csv. Review the proposed table below:",
+                        text = stringResource(R.string.partition_resize_message, pendingPartitionResize.newFlashSizeMb),
                         style = MaterialTheme.typography.bodySmall
                     )
                     Surface(
@@ -293,13 +302,13 @@ fun EditorScreen(
                         ),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text("Keep current partitions.csv")
+                        Text(stringResource(R.string.partition_resize_keep))
                     }
                 }
             },
             confirmButton = {
                 Button(onClick = { onConfirmPartitionResize(true) }) {
-                    Text("Replace table")
+                    Text(stringResource(R.string.partition_resize_replace))
                 }
             },
             dismissButton = {
@@ -309,7 +318,7 @@ fun EditorScreen(
                         contentColor = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 ) {
-                    Text("Cancel")
+                    Text(stringResource(R.string.action_cancel))
                 }
             }
         )

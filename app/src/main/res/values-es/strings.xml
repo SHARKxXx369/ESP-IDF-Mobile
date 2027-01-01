@@ -1,0 +1,283 @@
+<resources>
+    <string name="nav_projects">Proyectos</string>
+    <string name="nav_editor">Editor</string>
+    <string name="nav_monitor">Monitor</string>
+    <string name="nav_flasher">Grabar</string>
+    <string name="nav_tools">Herram.</string>
+
+    <string name="cd_hero_banner">Placa ESP32 en mesa de trabajo oscura</string>
+    <string name="cd_usb_empty">Ilustración de cable USB-C OTG y placa ESP32</string>
+    <string name="cd_new_project">Crear nuevo proyecto ESP-IDF</string>
+    <string name="cd_export_zip">Exportar proyecto como ZIP</string>
+    <string name="cd_import_zip">Importar proyecto desde ZIP</string>
+    <string name="cd_delete_project">Eliminar proyecto</string>
+    <string name="cd_save_file">Guardar archivo actual</string>
+    <string name="cd_add_file">Añadir archivo al proyecto</string>
+    <string name="cd_delete_file">Eliminar archivo</string>
+    <string name="cd_delete_partition">Eliminar partición</string>
+    <string name="cd_clear_segment_file">Quitar archivo seleccionado</string>
+    <string name="cd_undo">Deshacer</string>
+    <string name="cd_redo">Rehacer</string>
+    <string name="cd_toggle_preview">Alternar vista resaltada</string>
+    <string name="cd_refresh_usb">Actualizar dispositivos USB</string>
+    <string name="cd_clear_logs">Limpiar registro serie</string>
+    <string name="cd_export_logs">Exportar registro serie</string>
+    <string name="cd_send_command">Enviar comando por UART</string>
+    <string name="cd_copy_command">Copiar comando al portapapeles</string>
+    <string name="cd_theme_toggle">Cambiar tema</string>
+    <string name="cd_add_partition">Añadir partición</string>
+    <string name="cd_auto_align">Autoalinear particiones</string>
+    <string name="cd_pick_binary">Elegir binario de firmware</string>
+    <string name="cd_remove_segment">Quitar segmento</string>
+    <string name="cd_close_dialog">Cerrar</string>
+
+    <string name="projects_hero_title">Banco ESP-IDF</string>
+    <string name="projects_hero_subtitle">Gestiona proyectos, sdkconfig, particiones y grabación real por USB-OTG.</string>
+    <string name="action_new_project">Nuevo proyecto</string>
+    <string name="action_import_zip">Importar ZIP</string>
+    <string name="action_flash_bin">Grabar .bin</string>
+    <string name="action_export_zip">Exportar ZIP</string>
+    <string name="empty_projects_title">Aún no hay proyectos</string>
+    <string name="empty_projects_hint">Crea un proyecto inicial ESP-IDF o importa un archivo ZIP existente.</string>
+
+    <string name="usb_no_device_title">No se detectó placa ESP32</string>
+    <string name="usb_no_device_hint">Conecta una placa ESP32 con un cable de datos USB-OTG. Compatible con USB nativo Espressif, CP210x, CH340/CH343, FTDI y PL2303.</string>
+    <string name="error_no_active_project">Primero selecciona o crea un proyecto en Proyectos.</string>
+    <string name="msg_file_saved">Archivo guardado</string>
+    <string name="msg_copied">Copiado al portapapeles</string>
+    <string name="msg_build_log_copied">Registro copiado</string>
+    <string name="action_import_build_folder">Importar build</string>
+    <string name="cd_clear_imported_build">Quitar carpeta build importada</string>
+    <string name="cd_pause_logs">Pausar monitor serie</string>
+    <string name="cd_resume_logs">Reanudar monitor serie</string>
+
+    <string name="action_build_and_run">Compilar y ejecutar</string>
+    <string name="action_build_only">Solo compilar</string>
+    <string name="action_clean_build">Compilación limpia</string>
+    <string name="action_cancel_build">Cancelar</string>
+    <string name="action_flash_now">Grabar ahora</string>
+    <string name="action_open_idf_motor">Abrir IDF Motor</string>
+    <string name="action_download_idf_motor">Descargar IDF Motor</string>
+    <string name="action_pair_server">Vincular</string>
+    <string name="action_open_build_panel">Panel</string>
+    <string name="cd_server_status">Estado del servidor de compilación</string>
+    <string name="cd_build_options">Opciones de compilación</string>
+    <string name="cd_copy_build_log">Copiar registro de compilación</string>
+    <string name="msg_compiled_connect_board">Compilado. Conecta tu placa para grabar.</string>
+    <string name="msg_idf_motor_opened">Se abrió IDF Motor. Toca \"Encender motor\" y vuelve aquí.</string>
+    <string name="msg_idf_motor_not_installed">IDF Motor no está instalado. Descárgalo desde GitHub.</string>
+    <string name="msg_idf_motor_download_failed">No se pudo abrir el enlace de descarga en el navegador.</string>
+
+    <!-- Common -->
+    <string name="action_cancel">Cancelar</string>
+    <string name="action_delete">Eliminar</string>
+    <string name="action_create">Crear</string>
+    <string name="action_add">Añadir</string>
+    <string name="action_copy">Copiar</string>
+    <string name="action_run_compact">Ejecutar</string>
+    <string name="action_connect">Conectar</string>
+    <string name="action_disconnect">Desconectar</string>
+    <string name="action_jump_to_latest">Ir al final</string>
+    <string name="action_scan_usb">Buscar USB-OTG</string>
+    <string name="label_error">Error</string>
+    <string name="label_warning">Advertencia</string>
+    <string name="label_all">Todo</string>
+    <string name="label_all_upper">TODO</string>
+
+    <!-- Plurals -->
+    <plurals name="projects_count">
+        <item quantity="one">%1$d proyecto</item>
+        <item quantity="other">%1$d proyectos</item>
+    </plurals>
+    <plurals name="files_count">
+        <item quantity="one">%1$d archivo</item>
+        <item quantity="other">%1$d archivos</item>
+    </plurals>
+    <plurals name="devices_detected">
+        <item quantity="one">%1$d dispositivo detectado</item>
+        <item quantity="other">%1$d dispositivos detectados</item>
+    </plurals>
+
+    <!-- Projects -->
+    <string name="projects_section_workspace">PROYECTOS</string>
+    <string name="projects_total_count">%1$d en total</string>
+    <string name="projects_usb_ready">%1$d USB LISTO</string>
+    <string name="projects_usb_standby">USB EN ESPERA</string>
+    <string name="projects_local_workspace">%1$s • Espacio local</string>
+    <string name="action_new_compact">Nuevo</string>
+    <string name="action_import_compact">Importar</string>
+    <string name="action_flash_compact">Grabar</string>
+    <string name="projects_card_meta">%1$s • %2$s</string>
+    <string name="projects_delete_title">¿Eliminar proyecto?</string>
+    <string name="projects_delete_message">¿Eliminar \"%1$s\" y todos sus archivos locales, sdkconfig y particiones?</string>
+    <string name="new_project_title">Crear proyecto ESP-IDF</string>
+    <string name="new_project_name_label">Nombre (snake_case)</string>
+    <string name="new_project_target_chip">CHIP OBJETIVO</string>
+    <string name="new_project_server_targets">Tu servidor compila para: %1$s</string>
+    <string name="new_project_board_profile">PERFIL DE PLACA</string>
+    <string name="new_project_detected_flash">%1$s • Detectado: %2$d MB</string>
+    <string name="new_project_flash_mb">%1$s • Flash: %2$d MB</string>
+    <string name="new_project_starter_template">PLANTILLA INICIAL</string>
+    <string name="new_project_led_gpio">LED GPIO</string>
+    <string name="action_create_project">Crear proyecto</string>
+
+    <!-- Editor -->
+    <string name="editor_flash_mb">%1$d MB Flash</string>
+    <string name="editor_idf_flash_mb">IDF %1$s • %2$d MB Flash</string>
+    <string name="editor_tab_code">Código</string>
+    <string name="editor_tab_partitions">Particiones</string>
+    <string name="partition_resize_title">Tabla de particiones personalizada</string>
+    <string name="partition_resize_message">Cambiar la flash a %1$d MB NO sobrescribirá tu partitions.csv personalizada. Revisa la tabla propuesta:</string>
+    <string name="partition_resize_keep">Conservar partitions.csv</string>
+    <string name="partition_resize_replace">Reemplazar tabla</string>
+
+    <!-- Code Editor -->
+    <string name="editor_mode_highlighted">Resaltado</string>
+    <string name="editor_mode_editing">Editando</string>
+    <string name="editor_snippets_label">FRAGMENTOS</string>
+    <string name="editor_add_file_title">Añadir archivo</string>
+    <string name="editor_add_file_hint">Escribe una ruta relativa a la raíz del proyecto (ej. main/sensor.c o main/config.h).</string>
+    <string name="editor_delete_file_title">¿Eliminar archivo?</string>
+    <string name="editor_delete_file_message">¿Quitar \"%1$s\" de este proyecto?</string>
+
+    <!-- sdkconfig -->
+    <string name="sdkconfig_search_placeholder">Buscar claves CONFIG_...</string>
+    <string name="sdkconfig_flash_size_title">Tamaño de Flash</string>
+    <string name="sdkconfig_flash_mode_title">Modo de Flash</string>
+    <string name="sdkconfig_log_level_title">Nivel de log por defecto</string>
+    <string name="sdkconfig_no_matches">Sin entradas de sdkconfig que coincidan.</string>
+
+    <!-- Partition table -->
+    <string name="partitions_map_title">MAPA DE MEMORIA FLASH</string>
+    <string name="partitions_legend_app">App</string>
+    <string name="partitions_legend_nvs">NVS / Boot</string>
+    <string name="partitions_legend_data">FS / Datos</string>
+    <string name="partitions_all_aligned">Offsets alineados (4 KB datos / 64 KB app). Sin solapamientos.</string>
+    <string name="partitions_action_add">Añadir partición</string>
+    <string name="partitions_action_auto_align">Autoalinear</string>
+    <string name="partitions_delete_title">¿Eliminar partición?</string>
+    <string name="partitions_delete_message">¿Quitar la partición \"%1$s\" (%2$s/%3$s) de partitions.csv?</string>
+    <string name="partitions_add_dialog_title">Añadir partición</string>
+    <string name="partitions_field_name">Nombre</string>
+    <string name="partitions_field_subtype">SubType (ej. ota_0, nvs, spiffs)</string>
+    <string name="partitions_field_offset">Offset (hex)</string>
+    <string name="partitions_field_size">Tamaño (hex / K / M)</string>
+
+    <!-- Monitor -->
+    <string name="monitor_title_fallback">Monitor serie</string>
+    <string name="monitor_status_native_usb">%1$s • USB nativo</string>
+    <string name="monitor_status_uart">%1$s • %2$d 8N1</string>
+    <string name="monitor_status_detected">%1$s • %2$s</string>
+    <string name="monitor_status_disconnected">Desconectado • Esperando USB-OTG</string>
+    <string name="monitor_baud_item">%1$d baud</string>
+    <string name="monitor_flashing">Grabando</string>
+    <string name="monitor_filter_short">Filtrar...</string>
+    <string name="monitor_filter_placeholder">Filtrar tag o texto...</string>
+    <string name="monitor_paused">PAUSADO</string>
+    <string name="monitor_paused_count">PAUSADO (+%1$d)</string>
+    <string name="monitor_empty_listening">Esperando datos serie… Conecta una placa para ver la salida.</string>
+    <string name="monitor_command_short">Comando...</string>
+    <string name="monitor_command_placeholder">Enviar comando serie...</string>
+
+    <!-- Flasher -->
+    <string name="flasher_rom_magic">Magic ROM %1$s</string>
+    <string name="flasher_rom_magic_size">Magic ROM %1$s • %2$d MB flash</string>
+    <string name="flasher_probe_chip">Detectar chip</string>
+    <string name="flasher_segments_header">SEGMENTOS DE FIRMWARE (.BIN)</string>
+    <string name="flasher_add_offset">Offset</string>
+    <string name="flasher_cd_chip_mismatch">Error: chip distinto</string>
+    <string name="flasher_chip_mismatch">NO COINCIDE con %1$s</string>
+    <string name="flasher_options_header">OPCIONES DE GRABACIÓN</string>
+    <string name="flasher_native_usb_note">USB-CDC nativo activo (sin selector de baudios)</string>
+    <string name="flasher_hard_reset_title">Reiniciar tras grabar</string>
+    <string name="flasher_hard_reset_subtitle">Pulsa RTS/EN para arrancar el nuevo firmware</string>
+    <string name="flasher_button_busy">Grabando ROM...</string>
+    <string name="flasher_button_idle">Grabar firmware por USB-OTG</string>
+    <string name="flasher_console_header">CONSOLA ROM ESPTOOL</string>
+    <string name="flasher_offset_label">Offset</string>
+    <string name="flasher_select_bin">Elegir .bin</string>
+    <string name="flasher_magic_valid">%1$s • Cabecera ESP válida (0xE9)</string>
+    <string name="flasher_magic_invalid">%1$s • Cabecera no 0xE9 (revisa el offset)</string>
+    <string name="flasher_magic_ready">%1$s • Listo</string>
+
+    <!-- Tools -->
+    <string name="tools_cli_set_target">Definir chip</string>
+    <string name="tools_cli_configure">Configurar</string>
+    <string name="tools_cli_build">Compilar firmware</string>
+    <string name="tools_cli_flash_monitor">Grabar + monitor</string>
+    <string name="tools_cli_monitor">Solo monitor</string>
+    <string name="tools_cli_erase_flash">Borrar flash</string>
+    <string name="tools_cli_esptool">Grabar con esptool</string>
+    <string name="tools_theme_title">Tema oscuro</string>
+    <string name="tools_theme_dark_active">VS Code Dark+ activo</string>
+    <string name="tools_theme_light_active">Eclipse Light+ activo</string>
+    <string name="tools_chip_section">REFERENCIA DE CHIP Y CLI</string>
+    <string name="tools_chip_specs">%1$s • %2$s • Hasta %3$d MHz</string>
+    <string name="tools_chip_wireless_boot">%1$s • Bootloader @ 0x%2$s</string>
+    <string name="tools_cli_header">Comandos idf.py</string>
+    <string name="tools_copied_item">Copiado: %1$s</string>
+    <string name="tools_pins_header">%1$s PINES GPIO Y STRAPPING</string>
+    <string name="tools_bridges_header">PUENTES USB-A-UART COMPATIBLES</string>
+
+    <!-- Build Panel -->
+    <string name="build_cancel_flash_title">¿Cancelar grabación?</string>
+    <string name="build_cancel_flash_message">Interrumpir la grabación deja el firmware incompleto en el chip. Podrás volver a grabar después sin daño.</string>
+    <string name="build_cancel_flash_confirm">Cancelar grabación</string>
+    <string name="build_keep_flashing">Seguir grabando</string>
+    <string name="build_steps_progress">%1$d/%2$d pasos</string>
+    <string name="build_app_size">Tamaño de app</string>
+    <string name="build_tab_problems">Problemas (%1$d)</string>
+    <string name="build_tab_log">Registro (%1$d)</string>
+    <string name="build_no_problems">Sin errores ni advertencias de compilación.</string>
+    <string name="build_log_count">Mostrando últimas %1$d líneas (máx. 2000)</string>
+    <string name="build_log_empty">Aún no hay salida de compilación.</string>
+    <string name="build_state_idle">Panel de compilación</string>
+    <string name="build_state_saving">Guardando borrador...</string>
+    <string name="build_state_uploading">Subiendo %1$s...</string>
+    <string name="build_state_building">Compilando (%1$s)...</string>
+    <string name="build_state_downloading">Descargando binarios...</string>
+    <string name="build_state_probing">Detectando %1$s...</string>
+    <string name="build_state_flashing_seg">Grabando %1$s...</string>
+    <string name="build_state_flashing">Grabando...</string>
+    <string name="build_state_verifying_seg">Verificando MD5 de %1$s...</string>
+    <string name="build_state_verifying">Verificando MD5...</string>
+    <string name="build_state_ready_to_flash">Listo para grabar</string>
+    <string name="build_state_complete">Compilación y grabación listas</string>
+    <string name="build_state_failed">Error: %1$s</string>
+
+    <!-- Server Status Bar -->
+    <string name="server_building_idf">Compilando • IDF %1$s</string>
+    <string name="server_building">Compilando...</string>
+    <string name="server_connected_idf">IDF %1$s • Conectado</string>
+    <string name="server_connected">Conectado</string>
+    <string name="server_unpaired">Sin emparejar • Toca</string>
+    <string name="server_off">Servidor apagado</string>
+    <string name="server_problems_button">Problemas</string>
+    <string name="server_flash_ready_button">Grabar</string>
+    <string name="server_output_button">Salida</string>
+
+    <!-- Server Assistant -->
+    <string name="assistant_title">Configurar servidor</string>
+    <string name="assistant_motor_installed">IDF Motor instalado</string>
+    <string name="assistant_motor_detected">%1$s detectado</string>
+    <string name="assistant_motor_missing">Instala IDF Motor para iniciar el servidor</string>
+    <string name="assistant_server_responding">Servidor respondiendo</string>
+    <string name="assistant_server_no_response">Sin respuesta en http://127.0.0.1:8765 (reintento cada 2 s)</string>
+    <string name="assistant_server_online_version">En línea (v%1$s)</string>
+    <string name="assistant_server_online_idf">En línea • IDF %1$s</string>
+    <string name="assistant_server_online_building">En línea • Compilando</string>
+    <string name="assistant_paired">Emparejado</string>
+    <string name="assistant_paired_detail">Token Bearer aceptado</string>
+    <string name="assistant_pair_hint">Introduce el código de 6 dígitos de IDF Motor</string>
+    <string name="assistant_board_detected">Placa detectada</string>
+    <string name="assistant_board_optional">Opcional para compilar; conecta por USB-OTG para grabar</string>
+    <string name="assistant_open_motor_hint">Abre IDF Motor, toca \"Encender motor\", vuelve aquí e introduce el código de 6 dígitos. Esta pantalla revisa http://127.0.0.1:8765 cada 2 segundos.</string>
+    <string name="assistant_install_motor_hint">Instala IDF Motor (%1$s) desde:\n%2$s\nDespués ábrelo, toca \"Encender motor\" y vuelve aquí para introducir el código de 6 dígitos.</string>
+    <string name="assistant_pair_title">Emparejar con IDF Motor</string>
+    <string name="assistant_pair_code_label">Código de 6 dígitos</string>
+    <string name="assistant_ready_idf">Listo para compilar • ESP-IDF %1$s</string>
+    <string name="assistant_targets">Chips: %1$s</string>
+    <string name="assistant_check_now">Comprobar ahora</string>
+    <string name="assistant_cd_verified">Verificado</string>
+    <string name="assistant_cd_not_verified">Pendiente</string>
+</resources>

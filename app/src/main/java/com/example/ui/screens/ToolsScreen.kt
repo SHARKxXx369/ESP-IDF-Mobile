@@ -74,16 +74,26 @@ fun ToolsScreen(
     var selectedPort by remember { mutableStateOf("/dev/ttyUSB0") }
     val pins = remember(selectedTarget) { PinoutReference.pinsFor(selectedTarget) }
 
-    val cliCommands = remember(selectedTarget, selectedPort, activeProject?.baudRate) {
+    val cliSetTarget = stringResource(R.string.tools_cli_set_target)
+    val cliConfigure = stringResource(R.string.tools_cli_configure)
+    val cliBuild = stringResource(R.string.tools_cli_build)
+    val cliFlashMonitor = stringResource(R.string.tools_cli_flash_monitor)
+    val cliMonitor = stringResource(R.string.tools_cli_monitor)
+    val cliEraseFlash = stringResource(R.string.tools_cli_erase_flash)
+    val cliEsptool = stringResource(R.string.tools_cli_esptool)
+    val cliCommands = remember(
+        selectedTarget, selectedPort, activeProject?.baudRate,
+        cliSetTarget, cliConfigure, cliBuild, cliFlashMonitor, cliMonitor, cliEraseFlash, cliEsptool
+    ) {
         val baud = activeProject?.baudRate ?: 115200
         listOf(
-            "Set target" to "idf.py set-target ${selectedTarget.id}",
-            "Configure" to "idf.py menuconfig",
-            "Build firmware" to "idf.py build",
-            "Flash + monitor" to "idf.py -p $selectedPort -b 460800 flash monitor",
-            "Monitor only" to "idf.py -p $selectedPort -b $baud monitor",
-            "Erase flash" to "idf.py -p $selectedPort erase-flash",
-            "Flash via esptool" to "esptool.py --chip ${selectedTarget.id} -p $selectedPort -b 460800 write_flash 0x${selectedTarget.bootloaderOffset.toString(16)} bootloader.bin 0x8000 partition-table.bin 0x10000 app.bin"
+            cliSetTarget to "idf.py set-target ${selectedTarget.id}",
+            cliConfigure to "idf.py menuconfig",
+            cliBuild to "idf.py build",
+            cliFlashMonitor to "idf.py -p $selectedPort -b 460800 flash monitor",
+            cliMonitor to "idf.py -p $selectedPort -b $baud monitor",
+            cliEraseFlash to "idf.py -p $selectedPort erase-flash",
+            cliEsptool to "esptool.py --chip ${selectedTarget.id} -p $selectedPort -b 460800 write_flash 0x${selectedTarget.bootloaderOffset.toString(16)} bootloader.bin 0x8000 partition-table.bin 0x10000 app.bin"
         )
     }
 
@@ -130,9 +140,9 @@ fun ToolsScreen(
                                 tint = MaterialTheme.colorScheme.secondary
                             )
                             Column {
-                                Text("Workbench Dark Theme", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                                Text(stringResource(R.string.tools_theme_title), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                                 Text(
-                                    if (darkTheme) "VS Code Dark+ active" else "Eclipse Light+ active",
+                                    stringResource(if (darkTheme) R.string.tools_theme_dark_active else R.string.tools_theme_light_active),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -150,7 +160,7 @@ fun ToolsScreen(
             // Target Chip Selector
             item {
                 Text(
-                    text = "CHIP REFERENCE & CLI BUILDER",
+                    text = stringResource(R.string.tools_chip_section),
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -187,12 +197,21 @@ fun ToolsScreen(
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(selectedTarget.displayName, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                         Text(
-                            "${selectedTarget.arch} • ${selectedTarget.coresLabel} • Up to ${selectedTarget.maxMhz} MHz",
+                            stringResource(
+                                R.string.tools_chip_specs,
+                                selectedTarget.arch,
+                                selectedTarget.coresLabel,
+                                selectedTarget.maxMhz
+                            ),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.secondary
                         )
                         Text(
-                            "${selectedTarget.wirelessSummary} • Bootloader @ 0x${selectedTarget.bootloaderOffset.toString(16)}",
+                            stringResource(
+                                R.string.tools_chip_wireless_boot,
+                                selectedTarget.wirelessSummary,
+                                selectedTarget.bootloaderOffset.toString(16)
+                            ),
                             fontFamily = MonoFontFamily,
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -216,7 +235,7 @@ fun ToolsScreen(
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Icon(Icons.Rounded.Terminal, null, tint = MaterialTheme.colorScheme.secondary, modifier = Modifier.size(18.dp))
-                            Text("idf.py Command Snippets", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                            Text(stringResource(R.string.tools_cli_header), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                         }
                         cliCommands.forEach { (title, cmd) ->
                             Row(
@@ -236,7 +255,7 @@ fun ToolsScreen(
                                     onClick = {
                                         val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                                         cm.setPrimaryClip(ClipData.newPlainText(title, cmd))
-                                        onCopied("Copied: $title")
+                                        onCopied(context.getString(R.string.tools_copied_item, title))
                                     }
                                 ) {
                                     Icon(Icons.Rounded.ContentCopy, stringResource(R.string.cd_copy_command), modifier = Modifier.size(18.dp))
@@ -250,7 +269,7 @@ fun ToolsScreen(
             // GPIO Pinout & Strapping Pins
             item {
                 Text(
-                    text = "${selectedTarget.displayName} GPIO & STRAPPING PINS",
+                    text = stringResource(R.string.tools_pins_header, selectedTarget.displayName),
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -321,7 +340,7 @@ fun ToolsScreen(
             item {
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
-                    text = "SUPPORTED USB-TO-UART BRIDGES",
+                    text = stringResource(R.string.tools_bridges_header),
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurfaceVariant

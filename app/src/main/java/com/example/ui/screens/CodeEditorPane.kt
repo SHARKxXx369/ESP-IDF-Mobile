@@ -222,7 +222,9 @@ fun CodeEditorPane(
                         )
                     }
                     Text(
-                        text = if (editorState.isPreviewMode) "Highlighted" else "Editing",
+                        text = stringResource(
+                            if (editorState.isPreviewMode) R.string.editor_mode_highlighted else R.string.editor_mode_editing
+                        ),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
@@ -416,7 +418,7 @@ fun CodeEditorPane(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "SNIPPETS",
+                    text = stringResource(R.string.editor_snippets_label),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -441,11 +443,11 @@ fun CodeEditorPane(
     if (showAddDialog) {
         AlertDialog(
             onDismissRequest = { showAddDialog = false },
-            title = { Text("Add Project File") },
+            title = { Text(stringResource(R.string.editor_add_file_title)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        text = "Enter a path relative to the project root (e.g., main/sensor.c or main/config.h).",
+                        text = stringResource(R.string.editor_add_file_hint),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -464,7 +466,7 @@ fun CodeEditorPane(
                         onAddFile(newFilePath)
                         showAddDialog = false
                     }
-                ) { Text("Create") }
+                ) { Text(stringResource(R.string.action_create)) }
             },
             dismissButton = {
                 TextButton(
@@ -472,7 +474,7 @@ fun CodeEditorPane(
                     colors = androidx.compose.material3.ButtonDefaults.textButtonColors(
                         contentColor = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                ) { Text("Cancel") }
+                ) { Text(stringResource(R.string.action_cancel)) }
             }
         )
     }
@@ -480,8 +482,8 @@ fun CodeEditorPane(
     if (showDeleteDialog) {
         AlertDialog(
             onDismissRequest = { showDeleteDialog = false },
-            title = { Text("Delete file?") },
-            text = { Text("Remove \"${editorState.selectedFilePath}\" from this project?") },
+            title = { Text(stringResource(R.string.editor_delete_file_title)) },
+            text = { Text(stringResource(R.string.editor_delete_file_message, editorState.selectedFilePath)) },
             confirmButton = {
                 Button(
                     onClick = {
@@ -491,7 +493,7 @@ fun CodeEditorPane(
                     colors = androidx.compose.material3.ButtonDefaults.buttonColors(
                         containerColor = MaterialTheme.colorScheme.error
                     )
-                ) { Text("Delete") }
+                ) { Text(stringResource(R.string.action_delete)) }
             },
             dismissButton = {
                 TextButton(
@@ -499,7 +501,7 @@ fun CodeEditorPane(
                     colors = androidx.compose.material3.ButtonDefaults.textButtonColors(
                         contentColor = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                ) { Text("Cancel") }
+                ) { Text(stringResource(R.string.action_cancel)) }
             }
         )
     }

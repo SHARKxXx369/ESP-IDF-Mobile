@@ -194,9 +194,17 @@ fun FlasherScreen(
                                         accent = codeColors.ok
                                     )
                                     Text(
-                                        text = buildString {
-                                            append("ROM magic ${flasherState.detectedMagicHex ?: ""}")
-                                            flasherState.detectedFlashSizeMb?.let { append(" • ${it} MB flash") }
+                                        text = if (flasherState.detectedFlashSizeMb != null) {
+                                            stringResource(
+                                                R.string.flasher_rom_magic_size,
+                                                flasherState.detectedMagicHex ?: "",
+                                                flasherState.detectedFlashSizeMb
+                                            )
+                                        } else {
+                                            stringResource(
+                                                R.string.flasher_rom_magic,
+                                                flasherState.detectedMagicHex ?: ""
+                                            )
                                         },
                                         fontFamily = MonoFontFamily,
                                         style = MaterialTheme.typography.labelSmall,
@@ -212,7 +220,7 @@ fun FlasherScreen(
                             ) {
                                 Icon(Icons.Rounded.Memory, null, modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text("Probe Chip", maxLines = 1)
+                                Text(stringResource(R.string.flasher_probe_chip), maxLines = 1)
                             }
                         }
                     }
@@ -223,7 +231,7 @@ fun FlasherScreen(
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        text = "FIRMWARE SEGMENTS (.BIN)",
+                        text = stringResource(R.string.flasher_segments_header),
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -258,7 +266,7 @@ fun FlasherScreen(
                         ) {
                             Icon(Icons.Rounded.Add, null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("Offset", maxLines = 1)
+                            Text(stringResource(R.string.flasher_add_offset), maxLines = 1)
                         }
                     }
 
@@ -295,7 +303,7 @@ fun FlasherScreen(
                                 if (chipMismatch) {
                                     Icon(
                                         imageVector = Icons.Rounded.ErrorOutline,
-                                        contentDescription = "Chip mismatch error",
+                                        contentDescription = stringResource(R.string.flasher_cd_chip_mismatch),
                                         tint = MaterialTheme.colorScheme.error,
                                         modifier = Modifier
                                             .padding(end = 8.dp)
@@ -312,13 +320,17 @@ fun FlasherScreen(
                                         fontWeight = FontWeight.SemiBold,
                                         color = if (chipMismatch) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSurface
                                     )
+                                    val mismatchText = if (chipMismatch) {
+                                        stringResource(
+                                            R.string.flasher_chip_mismatch,
+                                            flasherState.detectedTarget?.displayName ?: ""
+                                        )
+                                    } else null
                                     Text(
                                         text = buildList {
                                             flasherState.expectedChipId?.let { add("chip: $it") }
                                             flasherState.flashSizeLabel?.let { add("flash: $it") }
-                                            if (chipMismatch) {
-                                                add("MISMATCH vs ${flasherState.detectedTarget?.displayName}")
-                                            }
+                                            if (mismatchText != null) add(mismatchText)
                                         }.joinToString(" • "),
                                         fontFamily = MonoFontFamily,
                                         style = MaterialTheme.typography.labelSmall,
@@ -400,14 +412,14 @@ fun FlasherScreen(
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Text(
-                            text = "FLASHER OPTIONS",
+                            text = stringResource(R.string.flasher_options_header),
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         if (activeDevice?.isNativeUsb == true) {
                             Text(
-                                text = "Native USB-CDC active (baud rate selector hidden)",
+                                text = stringResource(R.string.flasher_native_usb_note),
                                 fontFamily = MonoFontFamily,
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -436,9 +448,9 @@ fun FlasherScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-                                Text("Hard reset after flash", style = MaterialTheme.typography.bodyMedium)
+                                Text(stringResource(R.string.flasher_hard_reset_title), style = MaterialTheme.typography.bodyMedium)
                                 Text(
-                                    "Pulses RTS/EN pin to boot new firmware",
+                                    stringResource(R.string.flasher_hard_reset_subtitle),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -469,7 +481,9 @@ fun FlasherScreen(
                         Icon(Icons.Rounded.FlashOn, null, modifier = Modifier.size(20.dp))
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = if (flasherState.isBusy) "Flashing ROM..." else "Flash Firmware over USB-OTG",
+                            text = stringResource(
+                                if (flasherState.isBusy) R.string.flasher_button_busy else R.string.flasher_button_idle
+                            ),
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold
                         )
@@ -501,7 +515,7 @@ fun FlasherScreen(
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.ErrorOutline,
-                                    contentDescription = "Error",
+                                    contentDescription = stringResource(R.string.label_error),
                                     tint = MaterialTheme.colorScheme.error,
                                     modifier = Modifier.size(18.dp)
                                 )
@@ -536,7 +550,7 @@ fun FlasherScreen(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    text = "ESPTOOL ROM CONSOLE",
+                                    text = stringResource(R.string.flasher_console_header),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -614,7 +628,7 @@ private fun FlashSegmentCard(
                 OutlinedTextField(
                     value = segment.offsetHex,
                     onValueChange = onOffsetChange,
-                    label = { Text("Offset") },
+                    label = { Text(stringResource(R.string.flasher_offset_label)) },
                     singleLine = true,
                     isError = segment.parsedOffset == null,
                     textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = MonoFontFamily),
@@ -630,14 +644,14 @@ private fun FlashSegmentCard(
                     Icon(Icons.Rounded.FolderOpen, null, modifier = Modifier.size(17.dp))
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = segment.fileName ?: "Select .bin",
+                        text = segment.fileName ?: stringResource(R.string.flasher_select_bin),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
                 if (segment.uri != null) {
                     IconButton(onClick = onClear) {
-                        Icon(Icons.Rounded.Close, stringResource(R.string.cd_remove_segment), modifier = Modifier.size(18.dp))
+                        Icon(Icons.Rounded.Close, stringResource(R.string.cd_clear_segment_file), modifier = Modifier.size(18.dp))
                     }
                 }
             }
@@ -660,14 +674,12 @@ private fun FlashSegmentCard(
                             modifier = Modifier.size(15.dp)
                         )
                     }
+                    val sizeLabel = PartitionTable.formatBytes(segment.sizeBytes)
                     Text(
-                        text = buildString {
-                            append(PartitionTable.formatBytes(segment.sizeBytes))
-                            when (segment.hasValidEspMagic) {
-                                true -> append(" • Valid ESP image header (0xE9)")
-                                false -> append(" • Non-0xE9 header (verify offset)")
-                                null -> append(" • Ready")
-                            }
+                        text = when (segment.hasValidEspMagic) {
+                            true -> stringResource(R.string.flasher_magic_valid, sizeLabel)
+                            false -> stringResource(R.string.flasher_magic_invalid, sizeLabel)
+                            null -> stringResource(R.string.flasher_magic_ready, sizeLabel)
                         },
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant

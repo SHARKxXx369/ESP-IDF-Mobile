@@ -161,7 +161,7 @@ fun NoUsbDeviceEmptyState(
             ) {
                 Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(modifier = Modifier.width(8.dp))
-                Text("Scan USB-OTG Bus")
+                Text(stringResource(R.string.action_scan_usb))
             }
         }
     }

@@ -92,7 +92,7 @@ fun PartitionTablePane(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "FLASH MEMORY MAP",
+                            text = stringResource(R.string.partitions_map_title),
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -141,9 +141,9 @@ fun PartitionTablePane(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
-                        LegendItem("App", MaterialTheme.colorScheme.primary)
-                        LegendItem("NVS / Boot", codeColors.warn)
-                        LegendItem("FS / Data", MaterialTheme.colorScheme.secondary)
+                        LegendItem(stringResource(R.string.partitions_legend_app), MaterialTheme.colorScheme.primary)
+                        LegendItem(stringResource(R.string.partitions_legend_nvs), codeColors.warn)
+                        LegendItem(stringResource(R.string.partitions_legend_data), MaterialTheme.colorScheme.secondary)
                     }
 
                     Spacer(modifier = Modifier.height(12.dp))
@@ -180,7 +180,7 @@ fun PartitionTablePane(
                     ) {
                         Icon(Icons.Rounded.CheckCircle, null, tint = codeColors.ok, modifier = Modifier.size(18.dp))
                         Text(
-                            text = "All offsets aligned (4 KB data / 64 KB app). No overlaps detected.",
+                            text = stringResource(R.string.partitions_all_aligned),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurface
                         )
@@ -228,7 +228,7 @@ fun PartitionTablePane(
                 ) {
                     Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Add Partition")
+                    Text(stringResource(R.string.partitions_action_add))
                 }
                 FilledTonalButton(
                     onClick = { onSavePartitions(PartitionTable.autoAlign(entries)) },
@@ -238,7 +238,7 @@ fun PartitionTablePane(
                 ) {
                     Icon(Icons.Rounded.AutoFixHigh, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Auto-Align")
+                    Text(stringResource(R.string.partitions_action_auto_align))
                 }
             }
         }
@@ -301,7 +301,7 @@ fun PartitionTablePane(
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.DeleteOutline,
-                            contentDescription = stringResource(R.string.cd_delete_file),
+                            contentDescription = stringResource(R.string.cd_delete_partition),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
@@ -326,8 +326,8 @@ fun PartitionTablePane(
         if (entry != null) {
             AlertDialog(
                 onDismissRequest = { pendingDeleteIndex = null },
-                title = { Text("Delete partition?") },
-                text = { Text("Remove partition \"${entry.name}\" (${entry.type}/${entry.subType}) from partitions.csv?") },
+                title = { Text(stringResource(R.string.partitions_delete_title)) },
+                text = { Text(stringResource(R.string.partitions_delete_message, entry.name, entry.type, entry.subType)) },
                 confirmButton = {
                     Button(
                         onClick = {
@@ -337,7 +337,7 @@ fun PartitionTablePane(
                         colors = androidx.compose.material3.ButtonDefaults.buttonColors(
                             containerColor = MaterialTheme.colorScheme.error
                         )
-                    ) { Text("Delete") }
+                    ) { Text(stringResource(R.string.action_delete)) }
                 },
                 dismissButton = {
                     TextButton(
@@ -345,7 +345,7 @@ fun PartitionTablePane(
                         colors = androidx.compose.material3.ButtonDefaults.textButtonColors(
                             contentColor = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                    ) { Text("Cancel") }
+                    ) { Text(stringResource(R.string.action_cancel)) }
                 }
             )
         }
@@ -386,13 +386,13 @@ private fun AddPartitionDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Add Partition Entry") },
+        title = { Text(stringResource(R.string.partitions_add_dialog_title)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
-                    label = { Text("Name") },
+                    label = { Text(stringResource(R.string.partitions_field_name)) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -411,7 +411,7 @@ private fun AddPartitionDialog(
                 OutlinedTextField(
                     value = subType,
                     onValueChange = { subType = it },
-                    label = { Text("SubType (e.g. ota_0, nvs, spiffs)") },
+                    label = { Text(stringResource(R.string.partitions_field_subtype)) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -419,14 +419,14 @@ private fun AddPartitionDialog(
                     OutlinedTextField(
                         value = offsetText,
                         onValueChange = { offsetText = it },
-                        label = { Text("Offset (hex)") },
+                        label = { Text(stringResource(R.string.partitions_field_offset)) },
                         singleLine = true,
                         modifier = Modifier.weight(1f)
                     )
                     OutlinedTextField(
                         value = sizeText,
                         onValueChange = { sizeText = it },
-                        label = { Text("Size (hex / K / M)") },
+                        label = { Text(stringResource(R.string.partitions_field_size)) },
                         singleLine = true,
                         modifier = Modifier.weight(1f)
                     )
@@ -449,7 +449,7 @@ private fun AddPartitionDialog(
                         )
                     )
                 }
-            ) { Text("Add") }
+            ) { Text(stringResource(R.string.action_add)) }
         },
         dismissButton = {
             TextButton(
@@ -457,7 +457,7 @@ private fun AddPartitionDialog(
                 colors = androidx.compose.material3.ButtonDefaults.textButtonColors(
                     contentColor = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-            ) { Text("Cancel") }
+            ) { Text(stringResource(R.string.action_cancel)) }
         }
     )
 }

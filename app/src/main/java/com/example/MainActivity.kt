@@ -497,7 +497,7 @@ private fun IdfStudioAppShell(
             },
             onCancel = viewModel.buildController::cancelActiveFlow,
             onFlashNow = { viewModel.buildController.flashLastBuiltNow(context.contentResolver) },
-            onCopiedLog = { viewModel.emitMessage("Build log copied") },
+            onCopiedLog = { viewModel.emitMessage(context.getString(R.string.msg_build_log_copied)) },
             onDismiss = { viewModel.setShowBuildPanel(false) }
         )
     }

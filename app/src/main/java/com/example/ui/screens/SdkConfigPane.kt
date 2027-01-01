@@ -31,8 +31,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.R
 import com.example.domain.SdkConfigCategory
 import com.example.domain.SdkConfigEntry
 import com.example.domain.SdkConfigParser
@@ -83,7 +85,7 @@ fun SdkConfigPane(
         OutlinedTextField(
             value = query,
             onValueChange = { query = it },
-            placeholder = { Text("Search CONFIG_ keys...") },
+            placeholder = { Text(stringResource(R.string.sdkconfig_search_placeholder)) },
             leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
             singleLine = true,
             modifier = Modifier
@@ -102,7 +104,7 @@ fun SdkConfigPane(
             FilterChip(
                 selected = selectedCategory == null,
                 onClick = { selectedCategory = null },
-                label = { Text("All") }
+                label = { Text(stringResource(R.string.label_all)) }
             )
             SdkConfigCategory.entries.forEach { cat ->
                 val count = nonChoiceEntries.count { it.category == cat } +
@@ -129,7 +131,7 @@ fun SdkConfigPane(
             if (showFlashSizeChoice) {
                 item(key = "choice_flash_size") {
                     ChoiceGroupCard(
-                        title = "Flash Size",
+                        title = stringResource(R.string.sdkconfig_flash_size_title),
                         subtitle = "CONFIG_ESPTOOLPY_FLASHSIZE_*MB=y",
                         options = SdkConfigParser.flashSizeMbOptions.map { "${it}MB" },
                         selectedOption = currentFlashSizeMb?.let { "${it}MB" } ?: "4MB",
@@ -142,7 +144,7 @@ fun SdkConfigPane(
             if (showFlashModeChoice) {
                 item(key = "choice_flash_mode") {
                     ChoiceGroupCard(
-                        title = "Flash Mode",
+                        title = stringResource(R.string.sdkconfig_flash_mode_title),
                         subtitle = "CONFIG_ESPTOOLPY_FLASHMODE_*=y",
                         options = SdkConfigParser.flashModeOptions,
                         selectedOption = currentFlashMode ?: "DIO",
@@ -155,7 +157,7 @@ fun SdkConfigPane(
             if (showLogLevelChoice) {
                 item(key = "choice_log_level") {
                     ChoiceGroupCard(
-                        title = "Default Log Level",
+                        title = stringResource(R.string.sdkconfig_log_level_title),
                         subtitle = "CONFIG_LOG_DEFAULT_LEVEL_*=y",
                         options = SdkConfigParser.logLevelOptions,
                         selectedOption = currentLogLevel ?: "INFO",
@@ -174,7 +176,7 @@ fun SdkConfigPane(
             if (filtered.isEmpty() && !showFlashSizeChoice && !showFlashModeChoice && !showLogLevelChoice) {
                 item {
                     Text(
-                        text = "No matching sdkconfig entries.",
+                        text = stringResource(R.string.sdkconfig_no_matches),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(24.dp)
