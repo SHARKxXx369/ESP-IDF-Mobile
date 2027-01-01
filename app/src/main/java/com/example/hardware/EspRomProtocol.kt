@@ -10,7 +10,7 @@ import java.nio.ByteOrder
  * Real Espressif SLIP-framed ROM Bootloader protocol implementation (subset of esptool.py).
  */
 class EspRomProtocol(
-    private val driver: UsbSerialDriver,
+    private val driver: RomLink,
     private val log: (String) -> Unit = {}
 ) {
 

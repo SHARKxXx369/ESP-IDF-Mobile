@@ -17,7 +17,7 @@ class UsbSerialDriver(
     private val usbManager: UsbManager,
     val device: UsbDevice,
     val driverType: UsbDriverType
-) : Closeable {
+) : Closeable, RomLink {
 
     private var connection: UsbDeviceConnection? = null
     private var controlInterface: UsbInterface? = null
@@ -174,7 +174,7 @@ class UsbSerialDriver(
         }
     }
 
-    fun setBaudRate(baudRate: Int) {
+    override fun setBaudRate(baudRate: Int) {
         val conn = connection ?: return
         when (driverType) {
             UsbDriverType.CDC_ACM, UsbDriverType.UNKNOWN -> {
@@ -264,7 +264,7 @@ class UsbSerialDriver(
         }
     }
 
-    fun read(buffer: ByteArray, timeoutMs: Int): Int {
+    override fun read(buffer: ByteArray, timeoutMs: Int): Int {
         val conn = connection ?: return -1
         val ep = readEndpoint ?: return -1
         val n = conn.bulkTransfer(ep, buffer, buffer.size, timeoutMs)
@@ -277,7 +277,7 @@ class UsbSerialDriver(
         }
     }
 
-    fun write(data: ByteArray, timeoutMs: Int = 1000): Int {
+    override fun write(data: ByteArray, timeoutMs: Int): Int {
         val conn = connection ?: throw IOException("Serial port not open.")
         val ep = writeEndpoint ?: throw IOException("No write endpoint.")
         var offset = 0
@@ -307,7 +307,7 @@ class UsbSerialDriver(
         setControlLines(dtr = false, rts = false)
     }
 
-    fun enterBootloader() {
+    override fun enterBootloader() {
         if (isEspUsbSerialJtag) {
             // Espressif USBJTAGSerialReset sequence (ESP32-S3 / C3 / C6 / H2 native USB-Serial/JTAG)
             setControlLines(dtr = false, rts = false) // Idle
