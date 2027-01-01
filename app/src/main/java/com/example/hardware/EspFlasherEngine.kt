@@ -473,7 +473,13 @@ class EspFlasherEngine(
         } catch (e: Exception) {
             appendLog("ERROR: ${e.message}")
             // A timeout is only the symptom when the cable or board is gone.
-            val unplugged = !usbSerialManager.usbManager.deviceList.containsKey(device.rawDevice.deviceName)
+            // Android drops the device from the list shortly after the transfer fails, so keep looking.
+            var unplugged = false
+            for (attempt in 0..20) {
+                unplugged = !usbSerialManager.usbManager.deviceList.containsKey(device.rawDevice.deviceName)
+                if (unplugged || attempt == 20) break
+                kotlinx.coroutines.delay(100)
+            }
             val message = if (unplugged) {
                 "Board disconnected. Reconnect it and flash again."
             } else {
