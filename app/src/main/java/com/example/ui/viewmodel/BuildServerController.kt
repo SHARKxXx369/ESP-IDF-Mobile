@@ -687,6 +687,7 @@ class BuildServerController(
             awaitingBoardToFlash = false,
             runState = BuildRunState.Probing(board.chipLabel)
         )
+        appendBuildLog("[IDF Studio] Flashing ${board.chipLabel}...")
         val ok = flasher.flashSelectedSegments(
             resolver = resolver,
             device = board,
@@ -704,6 +705,7 @@ class BuildServerController(
 
         if (cancelFlashFlag.get()) {
             markFirmwareNotFromBuildAndRun(BacktraceStatus.BUILD_ONLY_NOT_FLASHED)
+            appendBuildLog("[IDF Studio] Flashing cancelled. The firmware may be incomplete.")
             _state.value = _state.value.copy(
                 runState = BuildRunState.Cancelled("Flashing cancelled by user.")
             )
@@ -711,6 +713,7 @@ class BuildServerController(
         }
         if (ok) {
             decodedAttemptedIds.clear()
+            appendBuildLog("[IDF Studio] Flash complete and verified.")
             _state.value = _state.value.copy(
                 firmwareFromBuildAndRun = true,
                 flashedProjectId = projectId,
@@ -730,6 +733,7 @@ class BuildServerController(
         } else {
             markFirmwareNotFromBuildAndRun(BacktraceStatus.BUILD_ONLY_NOT_FLASHED)
             val err = flasher.state.value.statusError ?: "Flashing failed."
+            appendBuildLog("[ERROR] $err")
             _state.value = _state.value.copy(
                 runState = BuildRunState.Failed(message = err)
             )

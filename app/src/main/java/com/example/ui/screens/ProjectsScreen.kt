@@ -564,7 +564,7 @@ private fun ProjectCard(
                         text = "${project.templateName} • $fileCount files",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
                     val idfLabel = project.idfVersion.takeIf { it.isNotBlank() && it != "v5.3.1" }

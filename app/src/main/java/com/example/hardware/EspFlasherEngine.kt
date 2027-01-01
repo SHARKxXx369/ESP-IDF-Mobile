@@ -472,7 +472,15 @@ class EspFlasherEngine(
             false
         } catch (e: Exception) {
             appendLog("ERROR: ${e.message}")
-            _state.value = _state.value.copy(statusError = e.message ?: "Flashing failed.")
+            // A timeout is only the symptom when the cable or board is gone.
+            val unplugged = !usbSerialManager.usbManager.deviceList.containsKey(device.rawDevice.deviceName)
+            val message = if (unplugged) {
+                "Board disconnected. Reconnect it and flash again."
+            } else {
+                e.message ?: "Flashing failed."
+            }
+            if (unplugged) appendLog(message)
+            _state.value = _state.value.copy(statusError = message)
             false
         } finally {
             driver.close()
