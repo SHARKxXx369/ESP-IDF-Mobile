@@ -1,5 +1,9 @@
 package com.example.ui.screens
 
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.isImeVisible
+import androidx.compose.ui.platform.LocalConfiguration
 import com.example.ui.components.isShortWindow
 import androidx.compose.material3.TabIndicatorScope
 import androidx.compose.material3.PrimaryScrollableTabRow
@@ -52,6 +56,7 @@ import com.example.ui.theme.MonoFontFamily
 import com.example.ui.viewmodel.EditorState
 import com.example.ui.viewmodel.PendingPartitionResize
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun EditorScreen(
     activeProject: EspProjectEntity?,
@@ -102,9 +107,11 @@ fun EditorScreen(
         val isVeryNarrow = maxWidth < 360.dp
         val isWide = maxWidth >= 840.dp
         val isShort = isShortWindow()
+        val typingInLowWindow = WindowInsets.isImeVisible &&
+            LocalConfiguration.current.screenHeightDp < 600
 
         Column(modifier = Modifier.fillMaxSize()) {
-            if (!isShort) {
+            if (!isShort && !typingInLowWindow) {
             // Project Context Bar
             Row(
                 modifier = Modifier
@@ -176,7 +183,9 @@ fun EditorScreen(
                     color = MaterialTheme.colorScheme.onSurface
                 )
             }
-            if (isShort) {
+            if (typingInLowWindow) {
+                // Tabs and Run come back when the keyboard closes.
+            } else if (isShort) {
                 // One row instead of two: in a low window every row counts for the code.
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     PrimaryScrollableTabRow(

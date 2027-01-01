@@ -1,5 +1,8 @@
 package com.example
 
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.isImeVisible
+import androidx.compose.ui.platform.LocalConfiguration
 import android.content.Intent
 import android.os.Bundle
 import com.example.ui.components.isShortWindow
@@ -152,6 +155,7 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
+@OptIn(ExperimentalLayoutApi::class)
 private fun IdfStudioAppShell(
     viewModel: MainViewModel,
     darkTheme: Boolean
@@ -237,6 +241,9 @@ private fun IdfStudioAppShell(
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val useRail = maxWidth >= 600.dp
         val shortWindow = isShortWindow()
+        val keyboardOpen = WindowInsets.isImeVisible
+        // With the keyboard open on a landscape phone only the code and its file row fit.
+        val typingInLowWindow = keyboardOpen && LocalConfiguration.current.screenHeightDp < 600
 
         Scaffold(
             modifier = Modifier.fillMaxSize(),
@@ -244,7 +251,7 @@ private fun IdfStudioAppShell(
             contentWindowInsets = WindowInsets.safeDrawing,
             snackbarHost = { SnackbarHost(snackbarHostState) },
             bottomBar = {
-                if (!useRail) {
+                if (!useRail && !keyboardOpen) {
                     Column {
                         HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.outlineVariant)
                         NavigationBar(
@@ -331,13 +338,15 @@ private fun IdfStudioAppShell(
                 }
 
                 Column(modifier = Modifier.weight(1f)) {
-                    ServerStatusBar(
-                        serverStatus = buildPanelState.serverStatus,
-                        runState = buildPanelState.runState,
-                        awaitingBoardToFlash = buildPanelState.awaitingBoardToFlash,
-                        onOpenAssistant = { viewModel.setShowServerAssistant(true) },
-                        onOpenBuildPanel = { viewModel.setShowBuildPanel(true) }
-                    )
+                    if (!typingInLowWindow) {
+                        ServerStatusBar(
+                            serverStatus = buildPanelState.serverStatus,
+                            runState = buildPanelState.runState,
+                            awaitingBoardToFlash = buildPanelState.awaitingBoardToFlash,
+                            onOpenAssistant = { viewModel.setShowServerAssistant(true) },
+                            onOpenBuildPanel = { viewModel.setShowBuildPanel(true) }
+                        )
+                    }
                     NavHost(
                         navController = navController,
                         startDestination = AppDestination.PROJECTS.route,
