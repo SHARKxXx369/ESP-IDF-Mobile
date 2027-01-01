@@ -1,5 +1,6 @@
 package com.example.ui.viewmodel
 
+import com.example.R
 import android.content.ContentResolver
 import android.content.Context
 import android.content.pm.PackageManager
@@ -227,9 +228,9 @@ class BuildServerController(
                 if (err is BuildServerException && err.isUnauthorized) {
                     tokenStore.clearToken()
                     ServerStatus.Unpaired(errorMessage = if (Engine.bundled(appContext)) {
-                        "Another build server is using port 8765. Stop the separate IDF Motor app."
+                        str(R.string.msg_port_busy)
                     } else {
-                        "Session token rejected (401). Please pair again."
+                        str(R.string.msg_token_rejected)
                     })
                 } else {
                     ServerStatus.Off
@@ -243,7 +244,7 @@ class BuildServerController(
     fun pairWithCode(code: String) {
         val clean = code.trim()
         if (clean.length != 6 || !clean.all { it.isDigit() }) {
-            _state.value = _state.value.copy(pairingError = "Enter the 6-digit pairing code shown by idf-server.")
+            _state.value = _state.value.copy(pairingError = str(R.string.msg_enter_code))
             return
         }
         if (_state.value.isPairing) return
@@ -254,10 +255,10 @@ class BuildServerController(
                     tokenStore.saveToken(res.token)
                     _state.value = _state.value.copy(isPairing = false, pairingError = null)
                     refreshHealth()
-                    onNotify("Paired with ESP-IDF build server.")
+                    onNotify(str(R.string.msg_paired))
                 }
                 .onFailure { err ->
-                    val msg = err.message ?: "Pairing failed."
+                    val msg = err.message ?: str(R.string.msg_pair_failed)
                     _state.value = _state.value.copy(isPairing = false, pairingError = msg)
                 }
         }
@@ -291,7 +292,7 @@ class BuildServerController(
         mode: BuildMode
     ) {
         if (_state.value.runState.isActive) {
-            onNotify("A build or flash operation is already active.")
+            onNotify(str(R.string.msg_busy))
             onRequestOpenBuildPanel(_state.value.activeTabIndex)
             return
         }
@@ -336,7 +337,7 @@ class BuildServerController(
                 val token = tokenStore.getToken()
                 if (token.isNullOrBlank()) {
                     refreshHealth()
-                    failFlow("Build server is not paired. Enter the 6-digit code from idf-server.")
+                    failFlow(str(R.string.msg_not_paired))
                     return@launch
                 }
                 val healthResult = client.health(token)
@@ -346,21 +347,21 @@ class BuildServerController(
                         _state.value = _state.value.copy(
                             serverStatus = ServerStatus.Unpaired(errorMessage = err.message)
                         )
-                        failFlow("Session expired (401). Please pair again.")
+                        failFlow(str(R.string.msg_expired))
                     } else {
                         _state.value = _state.value.copy(serverStatus = ServerStatus.Off)
-                        failFlow("Build server is offline. Open IDF Motor, tap \"Encender motor\", and retry.")
+                        failFlow(str(R.string.msg_offline))
                     }
                     return@launch
                 }
                 if (!health.paired) {
                     _state.value = _state.value.copy(serverStatus = ServerStatus.Unpaired(health.serverVersion))
-                    failFlow("Build server is not paired. Enter the 6-digit code first.")
+                    failFlow(str(R.string.msg_not_paired_short))
                     return@launch
                 }
                 val supportedTargets = health.targets.orEmpty().map { it.lowercase() }
                 if (supportedTargets.isNotEmpty() && target.id.lowercase() !in supportedTargets) {
-                    failFlow("Target '${target.id}' is not supported by this server (${supportedTargets.joinToString(", ")}).")
+                    failFlow(str(R.string.msg_target, target.id, supportedTargets.joinToString(", ")))
                     return@launch
                 }
                 _state.value = _state.value.copy(
@@ -372,14 +373,14 @@ class BuildServerController(
                 // 3. Create ZIP in memory (reusing ProjectZipManager) and upload ALL files
                 val projectFiles = repo.getFiles(project.id).map { it.relativePath to it.content }
                 if (projectFiles.isEmpty()) {
-                    failFlow("Project has no files to build.")
+                    failFlow(str(R.string.msg_no_files))
                     return@launch
                 }
                 val zipBytes = ProjectZipManager.buildZipBytes(serverProjectName, projectFiles)
                 _state.value = _state.value.copy(
                     runState = BuildRunState.Uploading(serverProjectName, zipBytes.size)
                 )
-                appendBuildLog("[IDF Studio] Uploading ${projectFiles.size} files (${zipBytes.size} B) for $serverProjectName (${target.id})...")
+                appendBuildLog("[ESP-IDF Mobile] Uploading ${projectFiles.size} files (${zipBytes.size} B) for $serverProjectName (${target.id})...")
 
                 val startRes = client.startBuild(
                     token = token,
@@ -392,7 +393,7 @@ class BuildServerController(
                         tokenStore.clearToken()
                         _state.value = _state.value.copy(serverStatus = ServerStatus.Unpaired(errorMessage = err.message))
                     }
-                    failFlow(err.message ?: "Failed to start build.")
+                    failFlow(err.message ?: str(R.string.msg_start_failed))
                     return@launch
                 }
 
@@ -418,7 +419,7 @@ class BuildServerController(
                     _state.value = _state.value.copy(runState = BuildRunState.Cancelled())
                 }
             } catch (e: Exception) {
-                failFlow(e.message ?: "Build failed.")
+                failFlow(e.message ?: str(R.string.msg_build_failed))
             }
         }
     }
@@ -431,7 +432,7 @@ class BuildServerController(
         val updated = ConsoleConfig.enableUart(defaults.content) ?: return
         repo.saveFileByPath(projectId, "sdkconfig.defaults", updated)
         appendBuildLog(
-            "[IDF Studio] ${boards.first().chipLabel} uses UART0, but this project logged only to native USB. " +
+            "[ESP-IDF Mobile] ${boards.first().chipLabel} uses UART0, but this project logged only to native USB. " +
                 "sdkconfig.defaults now logs to both."
         )
     }
@@ -485,7 +486,7 @@ class BuildServerController(
             onTransientError = { attempt, maxAttempts, delayMs, err ->
                 consecutivePollErrors = attempt
                 appendBuildLog(
-                    "[IDF Studio] Poll error ($attempt/$maxAttempts): ${err.message ?: "connection issue"}. Retrying in ${delayMs}ms (offset=$nextLogOffsetBytes)..."
+                    "[ESP-IDF Mobile] Poll error ($attempt/$maxAttempts): ${err.message ?: "connection issue"}. Retrying in ${delayMs}ms (offset=$nextLogOffsetBytes)..."
                 )
             }
         )
@@ -505,16 +506,16 @@ class BuildServerController(
                 when {
                     err is BuildServerException && err.isNotFound -> {
                         refreshHealth()
-                        failFlow("Build server restarted while compiling (404). Start the build again.")
+                        failFlow(str(R.string.msg_restarted))
                     }
                     err is BuildServerException && err.isUnauthorized -> {
                         tokenStore.clearToken()
                         _state.value = _state.value.copy(serverStatus = ServerStatus.Unpaired(errorMessage = err.message))
-                        failFlow("Session token rejected (401). Please pair again.")
+                        failFlow(str(R.string.msg_token_rejected))
                     }
                     else -> {
-                        val reason = err.message ?: "Lost connection to build server."
-                        failFlow("Lost connection after ${outcome.consecutiveErrors} consecutive errors: $reason")
+                        val reason = err.message ?: str(R.string.msg_lost)
+                        failFlow(str(R.string.msg_lost_after, outcome.consecutiveErrors, reason))
                     }
                 }
                 return
@@ -532,7 +533,7 @@ class BuildServerController(
 
         if (finalStatus.cancelled) {
             _state.value = _state.value.copy(
-                runState = BuildRunState.Cancelled("Build cancelled."),
+                runState = BuildRunState.Cancelled(str(R.string.msg_cancelled)),
                 elapsedS = finalStatus.elapsedS
             )
             return
@@ -544,7 +545,7 @@ class BuildServerController(
             }
             val firstErr = taggedErrors.firstOrNull()?.message
                 ?: finalStatus.hint
-                ?: "Build failed (${finalStatus.status})."
+                ?: str(R.string.msg_build_failed_status, finalStatus.status.toString())
             _state.value = _state.value.copy(
                 errors = taggedErrors,
                 problemsProjectId = projectId,
@@ -562,9 +563,9 @@ class BuildServerController(
 
         // Download and extract artifacts safely (zip-slip protection)
         _state.value = _state.value.copy(runState = BuildRunState.Downloading(jobId))
-        appendBuildLog("[IDF Studio] Downloading compiled artifacts...")
+        appendBuildLog("[ESP-IDF Mobile] Downloading compiled artifacts...")
         val zipBytes = client.downloadArtifacts(token, jobId).getOrElse { err ->
-            failFlow("Failed to download build artifacts: ${err.message}", hint = finalStatus.hint)
+            failFlow(str(R.string.msg_download_failed, err.message.toString()), hint = finalStatus.hint)
             return
         }
 
@@ -574,11 +575,11 @@ class BuildServerController(
             targetDir = artifactsDir,
             folderLabel = "Build: $serverProjectName"
         ).getOrElse { err ->
-            failFlow("Artifact extraction rejected: ${err.message}")
+            failFlow(str(R.string.msg_extract_failed, err.message.toString()))
             return
         }
         val importedFolder = BuildArtifactExtractor.toImportedBuildFolder(extracted).getOrElse { err ->
-            failFlow("Invalid flasher_args.json in artifacts: ${err.message}")
+            failFlow(str(R.string.msg_bad_args, err.message.toString()))
             return
         }
 
@@ -599,7 +600,7 @@ class BuildServerController(
             decodedBacktraces = emptyMap(),
             backtraceWarnings = emptyMap()
         )
-        appendBuildLog("[IDF Studio] Loaded ${importedFolder.segments.size} segment(s) into Flasher.")
+        appendBuildLog("[ESP-IDF Mobile] Loaded ${importedFolder.segments.size} segment(s) into Flasher.")
 
         if (mode == BuildMode.BUILD_ONLY) {
             _state.value = _state.value.copy(
@@ -611,7 +612,7 @@ class BuildServerController(
                     flashedAndOpenedMonitor = false
                 )
             )
-            onNotify("Compiled $serverProjectName successfully (not flashed).")
+            onNotify(str(R.string.msg_compiled_only, serverProjectName))
             return
         }
 
@@ -628,8 +629,8 @@ class BuildServerController(
                 ),
                 awaitingBoardToFlash = true
             )
-            appendBuildLog("[IDF Studio] Compiled. Connect your board to flash.")
-            onNotify("Compiled. Connect your board to flash.")
+            appendBuildLog("[ESP-IDF Mobile] Compiled. Connect your board to flash.")
+            onNotify(str(R.string.msg_connect_board))
             return
         }
 
@@ -652,12 +653,12 @@ class BuildServerController(
         if (state.runState.isActive) return
         val board = usbManager.devices.value.firstOrNull { it.isKnownBridge }
         if (board == null) {
-            onNotify("Connect an ESP32 board over USB-OTG first.")
+            onNotify(str(R.string.msg_need_board))
             return
         }
         if (!usbManager.usbManager.hasPermission(board.rawDevice)) {
             usbManager.requestPermission(board)
-            onNotify("Approve the USB permission prompt, then tap Flash now.")
+            onNotify(str(R.string.msg_usb_permission))
             return
         }
         cancelFlashFlag.set(false)
@@ -687,7 +688,7 @@ class BuildServerController(
             awaitingBoardToFlash = false,
             runState = BuildRunState.Probing(board.chipLabel)
         )
-        appendBuildLog("[IDF Studio] Flashing ${board.chipLabel}...")
+        appendBuildLog("[ESP-IDF Mobile] Flashing ${board.chipLabel}...")
         val ok = flasher.flashSelectedSegments(
             resolver = resolver,
             device = board,
@@ -705,15 +706,15 @@ class BuildServerController(
 
         if (cancelFlashFlag.get()) {
             markFirmwareNotFromBuildAndRun(BacktraceStatus.BUILD_ONLY_NOT_FLASHED)
-            appendBuildLog("[IDF Studio] Flashing cancelled. The firmware may be incomplete.")
+            appendBuildLog("[ESP-IDF Mobile] Flashing cancelled. The firmware may be incomplete.")
             _state.value = _state.value.copy(
-                runState = BuildRunState.Cancelled("Flashing cancelled by user.")
+                runState = BuildRunState.Cancelled(str(R.string.msg_flash_cancelled))
             )
             return
         }
         if (ok) {
             decodedAttemptedIds.clear()
-            appendBuildLog("[IDF Studio] Flash complete and verified.")
+            appendBuildLog("[ESP-IDF Mobile] Flash complete and verified.")
             _state.value = _state.value.copy(
                 firmwareFromBuildAndRun = true,
                 flashedProjectId = projectId,
@@ -732,7 +733,7 @@ class BuildServerController(
             )
         } else {
             markFirmwareNotFromBuildAndRun(BacktraceStatus.BUILD_ONLY_NOT_FLASHED)
-            val err = flasher.state.value.statusError ?: "Flashing failed."
+            val err = flasher.state.value.statusError ?: str(R.string.msg_flash_failed)
             appendBuildLog("[ERROR] $err")
             _state.value = _state.value.copy(
                 runState = BuildRunState.Failed(message = err)
@@ -745,17 +746,17 @@ class BuildServerController(
         if (!current.isActive) return
         if (current.isFlashPhase) {
             cancelFlashFlag.set(true)
-            appendBuildLog("[IDF Studio] Cancelling flash after current block...")
+            appendBuildLog("[ESP-IDF Mobile] Cancelling flash after current block...")
             return
         }
         val jobId = activeJobId
         val token = tokenStore.getToken()
         if (jobId != null && !token.isNullOrBlank()) {
             scope.launch {
-                appendBuildLog("[IDF Studio] Sending cancel request...")
+                appendBuildLog("[ESP-IDF Mobile] Sending cancel request...")
                 client.cancelBuild(token, jobId)
                     .onFailure { err ->
-                        appendBuildLog("[IDF Studio] Cancel failed: ${err.message}")
+                        appendBuildLog("[ESP-IDF Mobile] Cancel failed: ${err.message}")
                     }
                 // Keep polling loop running until log_complete == true
             }
@@ -811,6 +812,9 @@ class BuildServerController(
                 }
         }
     }
+
+    private fun str(id: Int, vararg args: Any): String =
+        if (args.isEmpty()) appContext.getString(id) else appContext.getString(id, *args)
 
     private fun failFlow(message: String, hint: String? = null) {
         appendBuildLog("[ERROR] $message")

@@ -1,5 +1,6 @@
 package com.example.ui.viewmodel
 
+import com.example.R
 import android.content.ContentResolver
 import android.net.Uri
 import androidx.lifecycle.ViewModel
@@ -161,7 +162,7 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
             repo.ensureInitialStarterProject()
             val migrated = repo.migrateLegacySdkConfigIfNeeded()
             if (migrated > 0) {
-                emitMessage("Migrated $migrated legacy project(s) from sdkconfig to sdkconfig.defaults")
+                emitMessage(str(R.string.msg_migrated, migrated))
             }
         }
         flasher.onFlashSizeDetected = { mb ->
@@ -287,7 +288,7 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
                 .onFailure {
                     // Permission revoked or folder removed; clear stale saved URI honestly
                     container.prefs.edit().remove("last_build_folder_uri").apply()
-                    flasher.reportImportError("Could not reload previous build folder (please re-import).")
+                    flasher.reportImportError(str(R.string.msg_reload_build))
                 }
         }
     }
@@ -301,6 +302,9 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
         _darkTheme.value = next
         container.prefs.edit().putBoolean("dark_theme", next).apply()
     }
+
+    private fun str(id: Int, vararg args: Any): String =
+        if (args.isEmpty()) container.appContext.getString(id) else container.appContext.getString(id, *args)
 
     fun emitMessage(msg: String) {
         _snackbarMessage.value = msg
@@ -340,7 +344,7 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
             if (flasher.state.value.importedFolderName == null) {
                 flasher.applyTargetOffsets(target, force = true)
             }
-            emitMessage("Created ${name.trim().ifBlank { template.defaultName }} for ${target.displayName} (${flashSizeMb} MB)")
+            emitMessage(str(R.string.msg_created, name.trim().ifBlank { template.defaultName }, target.displayName, flashSizeMb))
         }
     }
 
@@ -348,7 +352,7 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
         viewModelScope.launch {
             repo.deleteProject(project.id)
             if (_activeProjectId.value == project.id) _activeProjectId.value = null
-            emitMessage("Deleted ${project.name}")
+            emitMessage(str(R.string.msg_deleted, project.name))
         }
     }
 
@@ -357,9 +361,9 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
             val files = repo.getFiles(project.id).map { it.relativePath to it.content }
             val result = ProjectZipManager.exportProjectToZip(resolver, destUri, project.name, files)
             result.onSuccess { count ->
-                emitMessage("Exported $count files to ZIP archive")
+                emitMessage(str(R.string.msg_zip_exported, count))
             }.onFailure { err ->
-                emitMessage("ZIP export failed: ${err.message}")
+                emitMessage(str(R.string.msg_zip_failed, err.message.toString()))
             }
         }
     }
@@ -372,16 +376,16 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
                 val id = repo.importProject(imported)
                 _activeProjectId.value = id
                 val skippedSuffix = if (imported.skippedFiles.isNotEmpty()) {
-                    " • skipped ${imported.skippedFiles.size} file(s) in build/managed_components"
+                    str(R.string.msg_skipped, imported.skippedFiles.size)
                 } else ""
                 val missing = imported.unsupportedFiles
                 val missingSuffix = if (missing.isNotEmpty()) {
                     val names = missing.take(3).joinToString() + if (missing.size > 3) "…" else ""
-                    " • NOT imported (${missing.size}): $names"
+                    str(R.string.msg_missing, missing.size, names)
                 } else ""
-                emitMessage("Imported ${imported.name} (${imported.files.size} files)$skippedSuffix$missingSuffix")
+                emitMessage(str(R.string.msg_imported, imported.name, imported.files.size, skippedSuffix, missingSuffix))
             }.onFailure { err ->
-                emitMessage("Import failed: ${err.message}")
+                emitMessage(str(R.string.msg_import_failed, err.message.toString()))
             }
         }
     }
@@ -437,7 +441,7 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
 
     fun startBuild(resolver: ContentResolver, mode: BuildMode) {
         val project = activeProject.value ?: run {
-            emitMessage("Select or create a project first.")
+            emitMessage(str(R.string.msg_select_project))
             return
         }
         buildController.startBuild(resolver, project, mode)
@@ -487,7 +491,7 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
             if (jumpToProjectFileLocation(relativePath, line, column, targetProjectId)) {
                 onOpened()
             } else {
-                emitMessage("File not in project ${currentProj?.name.orEmpty()}: $relativePath")
+                emitMessage(str(R.string.msg_file_missing, currentProj?.name.orEmpty(), relativePath))
             }
             return
         }
@@ -495,13 +499,13 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
         viewModelScope.launch {
             val targetProj = projects.value.firstOrNull { it.id == targetProjectId }
             if (targetProj == null) {
-                emitMessage("Original project for this error was deleted.")
+                emitMessage(str(R.string.msg_project_gone))
                 return@launch
             }
             val files = repo.getFiles(targetProj.id)
             val targetFile = resolveProjectFileMatch(files, relativePath)
             if (targetFile == null) {
-                emitMessage("File not in project ${targetProj.name}: $relativePath")
+                emitMessage(str(R.string.msg_file_missing, targetProj.name, relativePath))
                 return@launch
             }
             saveDirtyDraftNow()
@@ -593,7 +597,7 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
                     state.copy(savedContent = contentToSave)
                 } else state
             }
-            emitMessage("Saved ${file.relativePath}")
+            emitMessage(str(R.string.msg_saved, file.relativePath))
         }
     }
 
@@ -602,7 +606,7 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
         val clean = relativePath.trim().trimStart('/').replace('\\', '/')
         if (clean.isEmpty()) return
         val starter = when {
-            clean.endsWith(".h") -> "#pragma once\n\n// Header generated by IDF Studio\n"
+            clean.endsWith(".h") -> "#pragma once\n\n// Header generated by ESP-IDF Mobile\n"
             clean.endsWith(".c") -> "#include \"esp_log.h\"\n\n// For ESP_LOGI(TAG, ...):\n// static const char *TAG = \"${clean.substringAfterLast('/').removeSuffix(".c")}\";\n"
             clean.endsWith(".txt") -> "# CMakeLists.txt\n"
             else -> ""
@@ -610,7 +614,7 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
         viewModelScope.launch {
             repo.saveFileByPath(project.id, clean, starter)
             val cmake = syncComponentSources(project.id, clean, add = true)
-            emitMessage(if (cmake != null) "Added $clean and listed it in $cmake" else "Added $clean")
+            emitMessage(if (cmake != null) str(R.string.msg_added_cmake, clean, cmake) else str(R.string.msg_added, clean))
         }
     }
 
@@ -621,7 +625,7 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
             repo.deleteFile(file.id, file.projectId)
             val cmake = syncComponentSources(file.projectId, file.relativePath, add = false)
             emitMessage(
-                if (cmake != null) "Removed ${file.relativePath} and its entry in $cmake" else "Removed ${file.relativePath}"
+                if (cmake != null) str(R.string.msg_removed_cmake, file.relativePath, cmake) else str(R.string.msg_removed, file.relativePath)
             )
         }
     }
@@ -700,7 +704,7 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
     ) {
         val detectedMb = _lastDetectedFlashMb.value
         if (detectedMb != null && flashSizeMb > detectedMb) {
-            emitMessage("Warning: ${flashSizeMb} MB exceeds detected chip flash (${detectedMb} MB). Flash will be blocked.")
+            emitMessage(str(R.string.msg_flash_exceeds, flashSizeMb, detectedMb.toString()))
         }
         val existingCsv = activeProjectFiles.value.firstOrNull { it.relativePath == "partitions.csv" }?.content.orEmpty()
         val isCustom = !PartitionTable.isDefaultCsv(existingCsv, project.flashSizeMb)
@@ -737,8 +741,8 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
                 newPartitionsCsv = if (replaceTable) pending.proposedCsv else null
             )
             emitMessage(
-                if (replaceTable) "Updated flash size to ${pending.newFlashSizeMb} MB and replaced partitions.csv"
-                else "Updated flash size to ${pending.newFlashSizeMb} MB (kept custom partitions.csv)"
+                if (replaceTable) str(R.string.msg_flash_replaced, pending.newFlashSizeMb)
+                else str(R.string.msg_flash_kept, pending.newFlashSizeMb)
             )
         }
     }
@@ -785,11 +789,11 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
                 val content = usbManager.exportLogsText()
                 resolver.openOutputStream(destUri)?.use { os ->
                     os.write(content.toByteArray(Charsets.UTF_8))
-                } ?: error("Cannot open destination file")
+                } ?: error(str(R.string.msg_cannot_open))
             }.onSuccess {
-                emitMessage("Serial log exported")
+                emitMessage(str(R.string.msg_log_exported))
             }.onFailure { err ->
-                emitMessage("Export failed: ${err.message}")
+                emitMessage(str(R.string.msg_export_failed, err.message.toString()))
             }
         }
     }
@@ -873,10 +877,10 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
                     container.prefs.edit().putString("last_build_folder_uri", treeUri.toString()).apply()
                     buildController.markFirmwareNotFromBuildAndRun()
                     flasher.applyImportedBuild(imported)
-                    emitMessage("Imported ${imported.segments.size} segment(s) from ${imported.folderName}")
+                    emitMessage(str(R.string.msg_segments, imported.segments.size, imported.folderName))
                 }
                 .onFailure { err ->
-                    val msg = "Import build folder failed: ${err.message}"
+                    val msg = str(R.string.msg_folder_failed, err.message.toString())
                     flasher.reportImportError(msg)
                     emitMessage(msg)
                 }

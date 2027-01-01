@@ -1,5 +1,7 @@
 package com.example.engine
 
+import androidx.compose.ui.res.stringResource
+import com.example.R
 import android.Manifest
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -82,9 +84,9 @@ fun EngineSheet(onDismiss: () -> Unit) {
                 .padding(bottom = 20.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Text("Motor de compilación", style = MaterialTheme.typography.titleLarge)
+            Text(stringResource(R.string.engine_title), style = MaterialTheme.typography.titleLarge)
             Text(
-                state.label,
+                stringResource(state.label),
                 style = MaterialTheme.typography.titleMedium,
                 color = when (state) {
                     Engine.State.READY -> androidx.compose.ui.graphics.Color(0xFF2E9E46)
@@ -94,8 +96,7 @@ fun EngineSheet(onDismiss: () -> Unit) {
             )
             if (!installed && !running) {
                 Text(
-                    "Se descarga ESP-IDF 6.1.1 para ESP32-S3 (unos 415 MB, una sola vez). " +
-                        "Conviene usar Wi-Fi.",
+                    stringResource(R.string.engine_download_note),
                     style = MaterialTheme.typography.bodyMedium
                 )
             }
@@ -107,7 +108,7 @@ fun EngineSheet(onDismiss: () -> Unit) {
                 },
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text(if (running) "Apagar motor" else if (installed) "Encender motor" else "Instalar y encender")
+                Text(if (running) stringResource(R.string.engine_turn_off) else if (installed) stringResource(R.string.engine_turn_on) else stringResource(R.string.engine_install_start))
             }
             if (lastLines.isNotBlank()) {
                 Text(lastLines, style = MaterialTheme.typography.labelSmall, fontFamily = FontFamily.Monospace)
@@ -117,8 +118,8 @@ fun EngineSheet(onDismiss: () -> Unit) {
                     context.getSystemService(ClipboardManager::class.java).setPrimaryClip(
                         ClipData.newPlainText("registro", "${Build.MODEL} API ${Build.VERSION.SDK_INT}\n${Engine.log()}")
                     )
-                }) { Text("Copiar registro") }
-                TextButton(onClick = { showLicenses = true }) { Text("Licencias") }
+                }) { Text(stringResource(R.string.engine_copy_log)) }
+                TextButton(onClick = { showLicenses = true }) { Text(stringResource(R.string.engine_licenses)) }
             }
         }
     }
@@ -133,8 +134,8 @@ fun EngineSheet(onDismiss: () -> Unit) {
         }
         AlertDialog(
             onDismissRequest = { showLicenses = false },
-            confirmButton = { TextButton(onClick = { showLicenses = false }) { Text("Cerrar") } },
-            title = { Text("Licencias") },
+            confirmButton = { TextButton(onClick = { showLicenses = false }) { Text(stringResource(R.string.engine_close)) } },
+            title = { Text(stringResource(R.string.engine_licenses)) },
             text = {
                 Column(Modifier.heightIn(max = 400.dp).verticalScroll(rememberScrollState())) {
                     Text(text, style = MaterialTheme.typography.labelSmall)

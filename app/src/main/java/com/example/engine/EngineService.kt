@@ -1,5 +1,6 @@
 package com.example.engine
 
+import com.example.R
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -30,8 +31,8 @@ class EngineService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         getSystemService(NotificationManager::class.java)
-            .createNotificationChannel(NotificationChannel(CHANNEL, "Motor", NotificationManager.IMPORTANCE_LOW))
-        startForeground(1, notification("Iniciando…"))
+            .createNotificationChannel(NotificationChannel(CHANNEL, getString(R.string.engine_channel), NotificationManager.IMPORTANCE_LOW))
+        startForeground(1, notification(getString(R.string.engine_initializing)))
         if (intent?.action == STOP) {
             shutdown()
         } else if (worker?.isAlive != true) {
@@ -52,7 +53,7 @@ class EngineService : Service() {
             killStaleServer()
             Engine.updateServer(this)
             Engine.update(State.STARTING, null)
-            notify("Cargando ESP-IDF…")
+            notify(getString(R.string.engine_loading))
             // $$ pasa a ser el PID de python (exec); proot no virtualiza los PID.
             val p = Engine.startInRootfs(
                 this,
@@ -68,11 +69,11 @@ class EngineService : Service() {
                 Engine.say(line)
                 codeLine.find(line)?.let {
                     Engine.update(State.READY, it.groupValues[1])
-                    notify("Listo · código ${it.groupValues[1]}")
+                    notify(getString(R.string.engine_ready_code, it.groupValues[1]))
                 }
             }
             val exit = p.waitFor()
-            if (!stopping) Engine.say("El servidor terminó (código $exit). Si tienes abierta la app IDF Motor o Termux, apaga ahí el servidor.")
+            if (!stopping) Engine.say(getString(R.string.engine_server_exit, exit))
             Engine.update(if (stopping) State.STOPPED else State.ERROR, null)
         } catch (e: Exception) {
             // Apagado pedido: shutdown() ya dejó el estado en detenido.
@@ -105,11 +106,11 @@ class EngineService : Service() {
             if (busy) wake.acquire(10 * 60 * 1000L)
             if (busy && Engine.state == State.READY) {
                 Engine.update(State.BUILDING)
-                notify("Compilando…")
+                notify(getString(R.string.engine_compiling))
             } else if (!busy && Engine.state == State.BUILDING) {
                 if (wake.isHeld) wake.release()
                 Engine.update(State.READY)
-                notify("Listo")
+                notify(getString(R.string.engine_ready))
             }
         }
         if (wake.isHeld) wake.release()

@@ -67,7 +67,8 @@ data class FlasherUiState(
 }
 
 class EspFlasherEngine(
-    private val usbSerialManager: UsbSerialManager
+    private val usbSerialManager: UsbSerialManager,
+    private val disconnectedMessage: () -> String = { "Board disconnected. Reconnect it and flash again." }
 ) {
     private val _state = MutableStateFlow(FlasherUiState())
     val state: StateFlow<FlasherUiState> = _state.asStateFlow()
@@ -481,7 +482,7 @@ class EspFlasherEngine(
                 kotlinx.coroutines.delay(100)
             }
             val message = if (unplugged) {
-                "Board disconnected. Reconnect it and flash again."
+                disconnectedMessage()
             } else {
                 e.message ?: "Flashing failed."
             }

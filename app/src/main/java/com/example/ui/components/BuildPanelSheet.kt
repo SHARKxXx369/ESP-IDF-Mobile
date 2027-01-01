@@ -565,7 +565,7 @@ private fun BuildLogView(
                                 MaterialTheme.colorScheme.error
                             line.contains("warning:", ignoreCase = true) ->
                                 LocalCodeColors.current.warn
-                            line.startsWith("[IDF Studio]") ->
+                            line.startsWith("[ESP-IDF Mobile]") ->
                                 MaterialTheme.colorScheme.secondary
                             else -> MaterialTheme.colorScheme.onSurface
                         }

@@ -1,5 +1,6 @@
 package com.example.engine
 
+import com.example.R
 import android.content.Context
 import android.os.Build
 import android.os.StatFs
@@ -18,9 +19,9 @@ import java.util.Properties
  */
 /** Estado y operaciones del motor: instalar el entorno y ejecutar procesos dentro de él. */
 object Engine {
-    enum class State(val label: String) {
-        STOPPED("Apagado"), INSTALLING("Instalando entorno"), STARTING("Cargando ESP-IDF"),
-        READY("Listo"), BUILDING("Compilando"), ERROR("Error (revisa el registro)")
+    enum class State(val label: Int) {
+        STOPPED(R.string.engine_off), INSTALLING(R.string.engine_installing), STARTING(R.string.engine_starting),
+        READY(R.string.engine_ready), BUILDING(R.string.engine_building), ERROR(R.string.engine_error)
     }
 
     @Volatile var state = State.STOPPED
@@ -122,7 +123,7 @@ object Engine {
 
     fun install(c: Context, cancelled: () -> Boolean = { false }) {
         if (installed(c)) return
-        if (Build.SUPPORTED_ABIS.firstOrNull() != "arm64-v8a") throw IllegalStateException("Se necesita ARM64")
+        if (Build.SUPPORTED_ABIS.firstOrNull() != "arm64-v8a") throw IllegalStateException(c.getString(R.string.engine_need_arm64))
         update(State.INSTALLING, null)
         val meta = meta(c)
         val sha = meta.getProperty("sha256")
@@ -130,14 +131,14 @@ object Engine {
         val archive = File(c.filesDir, "rootfs.tar.gz")
         val need = meta.getProperty("unpacked").toLong() + size - archive.length()
         val free = StatFs(c.filesDir.absolutePath).availableBytes
-        if (free < need) throw IllegalStateException("Faltan ${(need - free) / 1_000_000} MB libres")
-        download(meta.getProperty("url"), archive, size, cancelled)
-        say("Verificando SHA-256…")
+        if (free < need) throw IllegalStateException(c.getString(R.string.engine_no_space, (need - free) / 1_000_000))
+        download(c, meta.getProperty("url"), archive, size, cancelled)
+        say(c.getString(R.string.engine_verifying))
         val digest = MessageDigest.getInstance("SHA-256")
         FileInputStream(archive).use { input ->
             val buf = ByteArray(1 shl 16)
             while (true) {
-                if (cancelled()) throw InterruptedException("instalación detenida")
+                if (cancelled()) throw InterruptedException(c.getString(R.string.engine_install_stopped))
                 val n = input.read(buf)
                 if (n < 0) break
                 digest.update(buf, 0, n)
@@ -145,17 +146,17 @@ object Engine {
         }
         if (digest.digest().joinToString("") { "%02x".format(it) } != sha) {
             archive.delete()
-            throw IllegalStateException("Descarga dañada; vuelve a intentar")
+            throw IllegalStateException(c.getString(R.string.engine_corrupt))
         }
-        if (cancelled()) throw InterruptedException("instalación detenida")
-        say("Descomprimiendo…")
+        if (cancelled()) throw InterruptedException(c.getString(R.string.engine_install_stopped))
+        say(c.getString(R.string.engine_unpacking))
         marker(c).delete()
         run(c, "/system/bin/rm", "-rf", rootfs(c).absolutePath) // no sigue enlaces fuera del rootfs
         rootfs(c).mkdirs()
         run(c, "/system/bin/tar", "-xzf", archive.absolutePath, "-C", rootfs(c).absolutePath)
         marker(c).writeText(sha)
         archive.delete()
-        say("Entorno instalado.")
+        say(c.getString(R.string.engine_installed))
     }
 
     /** El servidor viaja en el APK: así una corrección no obliga a descargar el entorno de nuevo. */
@@ -163,10 +164,10 @@ object Engine {
         val dest = File(rootfs(c), "opt/idf-server/idf_build_server.py")
         val tmp = File(dest.path + ".nuevo")
         c.assets.open("idf_build_server.py").use { input -> tmp.outputStream().use { input.copyTo(it) } }
-        if (!tmp.renameTo(dest)) throw IllegalStateException("No se pudo actualizar el servidor")
+        if (!tmp.renameTo(dest)) throw IllegalStateException(c.getString(R.string.engine_server_update))
     }
 
-    private fun download(url: String, dest: File, size: Long, cancelled: () -> Boolean) {
+    private fun download(c: Context, url: String, dest: File, size: Long, cancelled: () -> Boolean) {
         if (dest.length() == size) return
         if (dest.length() > size) dest.delete()
         val have = dest.length()
@@ -175,7 +176,7 @@ object Engine {
         conn.readTimeout = 60_000
         if (have > 0) conn.setRequestProperty("Range", "bytes=$have-")
         val status = conn.responseCode
-        if (status != 200 && status != 206) throw IllegalStateException("descarga HTTP $status")
+        if (status != 200 && status != 206) throw IllegalStateException(c.getString(R.string.engine_http, status))
         var done = if (status == 206) have else 0L
         var last = -1L
         conn.inputStream.use { input ->
@@ -183,16 +184,16 @@ object Engine {
                 val buf = ByteArray(1 shl 16)
                 while (true) {
                     // Lo ya descargado se conserva y se reanuda la próxima vez.
-                    if (cancelled()) throw InterruptedException("descarga detenida")
+                    if (cancelled()) throw InterruptedException(c.getString(R.string.engine_download_stopped))
                     val n = input.read(buf)
                     if (n < 0) break
                     out.write(buf, 0, n)
                     done += n
                     val step = done * 20 / size
-                    if (step != last) { say("Descarga ${step * 5} % de ${size / 1_000_000} MB"); last = step }
+                    if (step != last) { say(c.getString(R.string.engine_progress, step * 5, size / 1_000_000)); last = step }
                 }
             }
         }
-        if (dest.length() != size) throw IllegalStateException("Descarga incompleta; vuelve a encender para reanudar")
+        if (dest.length() != size) throw IllegalStateException(c.getString(R.string.engine_incomplete))
     }
 }

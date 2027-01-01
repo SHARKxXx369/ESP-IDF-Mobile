@@ -482,7 +482,10 @@ private fun ProjectCard(
         MaterialTheme.colorScheme.outlineVariant
     }
     val dateStr = remember(project.updatedAt) {
-        SimpleDateFormat("MMM d, HH:mm", Locale.US).format(Date(project.updatedAt))
+        SimpleDateFormat(
+            android.text.format.DateFormat.getBestDateTimePattern(Locale.getDefault(), "MMMdHm"),
+            Locale.getDefault()
+        ).format(Date(project.updatedAt))
     }
 
     Surface(
