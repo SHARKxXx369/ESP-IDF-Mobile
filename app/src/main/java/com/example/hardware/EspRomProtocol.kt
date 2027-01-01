@@ -148,11 +148,12 @@ class EspRomProtocol(
     }
 
     private var currentTarget: EspTarget? = null
-    private var statusBytesLength: Int = 4
+    // Every ESP32-family ROM (the classic ESP32 too) ends with 4 status bytes; the last 2 are reserved and may
+    // hold leftovers of the previous reply. Only the stub loader and ESP8266, not used here, send 2.
+    private val statusBytesLength: Int = 4
 
     fun configureForTarget(target: EspTarget?) {
         currentTarget = target
-        statusBytesLength = if (target == EspTarget.ESP32) 2 else 4
     }
 
     data class CommandResponse(
