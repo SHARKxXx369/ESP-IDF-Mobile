@@ -7,6 +7,26 @@ object EditorTools {
 
     data class Edit(val text: String, val cursor: Int)
 
+    /** Replace [start, end) of the old text with [insert]. */
+    data class Change(val start: Int, val end: Int, val insert: String)
+
+    /** The single smallest replacement that turns [old] into [new], or null when they are equal. */
+    fun change(old: String, new: String): Change? {
+        if (old == new) return null
+        val limit = minOf(old.length, new.length)
+        var start = 0
+        while (start < limit && old[start] == new[start]) start++
+        var tail = 0
+        while (tail < limit - start && old[old.length - 1 - tail] == new[new.length - 1 - tail]) tail++
+        // Never cut an emoji or a CRLF in half.
+        while (start > 0 && (old[start - 1].isHighSurrogate() || old[start - 1] == '\r')) start--
+        while (tail > 0 && (old[old.length - tail].isLowSurrogate() ||
+                (old[old.length - tail] == '\n' &&
+                    (old.getOrNull(old.length - tail - 1) == '\r' || new.getOrNull(new.length - tail - 1) == '\r')))
+        ) tail--
+        return Change(start, old.length - tail, new.substring(start, new.length - tail))
+    }
+
     fun findMatches(text: String, query: String): List<IntRange> {
         if (query.isEmpty()) return emptyList()
         val found = ArrayList<IntRange>()

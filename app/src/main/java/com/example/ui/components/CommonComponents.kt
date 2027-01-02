@@ -38,16 +38,12 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.example.R
-import com.example.ui.theme.LocalCodeColors
 import com.example.ui.theme.MonoFontFamily
-import com.example.ui.theme.SemanticCodeColors
 
 @Composable
 fun ChipTargetBadge(
@@ -165,154 +161,5 @@ fun NoUsbDeviceEmptyState(
             }
         }
     }
-    }
-}
-
-private val C_KEYWORDS = setOf(
-    "if", "else", "for", "while", "do", "switch", "case", "break", "continue",
-    "return", "static", "const", "typedef", "struct", "enum", "sizeof", "volatile",
-    "extern", "NULL", "true", "false"
-)
-
-private val C_TYPES = setOf(
-    "void", "int", "char", "uint8_t", "uint16_t", "uint32_t", "int8_t", "int32_t",
-    "size_t", "bool", "esp_err_t", "esp_event_base_t", "QueueHandle_t",
-    "wifi_init_config_t", "wifi_config_t", "gpio_config_t", "esp_chip_info_t"
-)
-
-fun highlightCodeLine(
-    line: String,
-    filePath: String,
-    colors: SemanticCodeColors
-): AnnotatedString = buildAnnotatedString {
-    val trimmed = line.trimStart()
-    val lower = filePath.lowercase()
-
-    // Full-line comments
-    if (trimmed.startsWith("//") || (trimmed.startsWith("#") && (lower.endsWith(".csv") || lower.endsWith("sdkconfig") || lower.endsWith(".txt")))) {
-        append(line)
-        addStyle(SpanStyle(color = colors.comment), 0, line.length)
-        return@buildAnnotatedString
-    }
-
-    // C Preprocessor directive
-    if (trimmed.startsWith("#") && (lower.endsWith(".c") || lower.endsWith(".h") || lower.endsWith(".cpp"))) {
-        val incIdx = line.indexOf('"')
-        val angIdx = line.indexOf('<')
-        val split = listOf(incIdx, angIdx).filter { it >= 0 }.minOrNull()
-        if (split != null) {
-            append(line)
-            addStyle(SpanStyle(color = colors.macro, fontWeight = FontWeight.Medium), 0, split)
-            addStyle(SpanStyle(color = colors.string), split, line.length)
-        } else {
-            append(line)
-            addStyle(SpanStyle(color = colors.macro, fontWeight = FontWeight.Medium), 0, line.length)
-        }
-        return@buildAnnotatedString
-    }
-
-    append(line)
-
-    // Inline strings
-    val strRegex = Regex("\"(\\\\.|[^\"\\\\])*\"")
-    strRegex.findAll(line).forEach { m ->
-        addStyle(SpanStyle(color = colors.string), m.range.first, m.range.last + 1)
-    }
-
-    // Numbers & hex
-    val numRegex = Regex("\\b(0x[0-9a-fA-F]+|\\d+)\\b")
-    numRegex.findAll(line).forEach { m ->
-        addStyle(SpanStyle(color = colors.number), m.range.first, m.range.last + 1)
-    }
-
-    // Words
-    val wordRegex = Regex("\\b[A-Za-z_][A-Za-z0-9_]*\\b")
-    wordRegex.findAll(line).forEach { m ->
-        val w = m.value
-        when {
-            w in C_KEYWORDS -> addStyle(
-                SpanStyle(color = colors.keyword, fontWeight = FontWeight.SemiBold),
-                m.range.first, m.range.last + 1
-            )
-            w in C_TYPES -> addStyle(
-                SpanStyle(color = colors.type),
-                m.range.first, m.range.last + 1
-            )
-            w.startsWith("ESP_") || w.startsWith("CONFIG_") || w.startsWith("GPIO_") -> addStyle(
-                SpanStyle(color = colors.macro),
-                m.range.first, m.range.last + 1
-            )
-        }
-    }
-
-    // Inline // comment overrides styling
-    val slashIdx = line.indexOf("//")
-    if (slashIdx >= 0) {
-        addStyle(SpanStyle(color = colors.comment), slashIdx, line.length)
-    }
-}
-
-@Composable
-fun SyntaxCodeViewer(
-    content: String,
-    filePath: String,
-    problemLines: Map<Int, Boolean> = emptyMap(),
-    highlightLine: Int? = null,
-    modifier: Modifier = Modifier
-) {
-    val codeColors = LocalCodeColors.current
-    val lines = content.split("\n")
-    Column(modifier = modifier) {
-        lines.forEachIndexed { idx, line ->
-            val lineNumber = idx + 1
-            val problemIsError = problemLines[lineNumber]
-            val isJumpTarget = highlightLine == lineNumber
-            val rowBg = when {
-                problemIsError == true -> MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.50f)
-                problemIsError == false -> codeColors.warn.copy(alpha = 0.14f)
-                isJumpTarget -> MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.70f)
-                else -> Color.Transparent
-            }
-            val numColor = when {
-                problemIsError == true -> MaterialTheme.colorScheme.error
-                problemIsError == false -> codeColors.warn
-                isJumpTarget -> MaterialTheme.colorScheme.onBackground
-                else -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
-            }
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(rowBg),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = lineNumber.toString(),
-                    fontFamily = MonoFontFamily,
-                    style = MaterialTheme.typography.bodySmall.copy(
-                        lineHeight = androidx.compose.ui.unit.TextUnit(18f, androidx.compose.ui.unit.TextUnitType.Sp)
-                    ),
-                    textAlign = TextAlign.End,
-                    color = numColor,
-                    modifier = Modifier
-                        .width(38.dp)
-                        .padding(end = 8.dp)
-                )
-                Box(
-                    modifier = Modifier
-                        .width(1.dp)
-                        .height(18.dp)
-                        .background(MaterialTheme.colorScheme.outlineVariant)
-                )
-                Spacer(modifier = Modifier.width(10.dp))
-                Text(
-                    text = highlightCodeLine(line, filePath, codeColors),
-                    fontFamily = MonoFontFamily,
-                    style = MaterialTheme.typography.bodySmall.copy(
-                        lineHeight = androidx.compose.ui.unit.TextUnit(18f, androidx.compose.ui.unit.TextUnitType.Sp)
-                    ),
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-            }
-        }
     }
 }

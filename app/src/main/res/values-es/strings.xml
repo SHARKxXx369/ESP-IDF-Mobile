@@ -132,7 +132,7 @@
     <string name="partition_resize_replace">Reemplazar tabla</string>
 
     <!-- Code Editor -->
-    <string name="editor_mode_highlighted">Resaltado</string>
+    <string name="editor_mode_highlighted">Solo lectura</string>
     <string name="editor_mode_editing">Editando</string>
     <string name="editor_snippets_label">FRAGMENTOS</string>
     <string name="editor_add_file_title">Añadir archivo</string>

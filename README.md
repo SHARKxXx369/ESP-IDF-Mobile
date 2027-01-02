@@ -41,3 +41,7 @@ gradle :app:assembleDebug
 | `domain/` | Chips, plantillas y analizadores de `sdkconfig` y particiones |
 | `data/` | Persistencia y cliente del servidor de compilación |
 | `hardware/` | Controladores USB serie y flasheo |
+
+## Third-party code
+
+- [sora-editor](https://github.com/Rosemoe/sora-editor) 0.24.7 — code editor, LGPL-2.1. Unmodified, from Maven Central.

@@ -133,7 +133,7 @@
     <string name="partition_resize_replace">Replace table</string>
 
     <!-- Code Editor -->
-    <string name="editor_mode_highlighted">Highlighted</string>
+    <string name="editor_mode_highlighted">Read only</string>
     <string name="editor_mode_editing">Editing</string>
     <string name="editor_snippets_label">SNIPPETS</string>
     <string name="editor_add_file_title">Add Project File</string>

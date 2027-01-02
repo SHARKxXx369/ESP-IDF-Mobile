@@ -4,13 +4,6 @@ import com.example.ui.components.isShortWindow
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.isImeVisible
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.TextLayoutResult
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.input.TextFieldValue
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.relocation.BringIntoViewRequester
@@ -19,14 +12,11 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -35,8 +25,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Redo
 import androidx.compose.material.icons.automirrored.rounded.Undo
@@ -62,27 +50,26 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.data.local.ProjectFileEntity
 import com.example.domain.EditorTools
 import com.example.domain.EspSnippets
 import com.example.domain.ProjectPaths
 import com.example.ui.components.EditorSearchBar
-import com.example.ui.components.SyntaxCodeViewer
-import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.TextRange
-import androidx.compose.ui.text.input.OffsetMapping
-import androidx.compose.ui.text.input.TransformedText
-import androidx.compose.ui.text.input.VisualTransformation
+import com.example.ui.components.CodeEditorController
+import com.example.ui.components.EditorShortcut
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalView
+import com.example.ui.components.LineMarks
+import com.example.ui.components.SoraCodeEditor
+import com.example.ui.theme.LocalCodeColors
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.runtime.mutableIntStateOf
 import com.example.ui.theme.MonoFontFamily
 import com.example.ui.viewmodel.EditorState
@@ -107,62 +94,52 @@ fun CodeEditorPane(
     var showAddDialog by remember { mutableStateOf(false) }
     var showDeleteDialog by remember { mutableStateOf(false) }
     var newFilePath by remember { mutableStateOf("main/sensor.c") }
-    val vScrollState = rememberScrollState()
-    val density = LocalDensity.current
     val activeProblemLines = remember(editorState.selectedFilePath, fileProblemLines) {
         val norm = editorState.selectedFilePath.replace('\\', '/').trimStart('/')
         fileProblemLines[norm]
             ?: fileProblemLines.entries.firstOrNull { norm.endsWith(it.key) }?.value
             ?: emptyMap()
     }
+    val editor = remember { CodeEditorController() }
     LaunchedEffect(editorState.jumpEventId) {
         val line = editorState.highlightLine ?: return@LaunchedEffect
-        if (editorState.jumpEventId > 0L && line > 1) {
-            val targetPx = with(density) { ((line - 1).coerceAtLeast(0) * 18.dp.toPx()).toInt() }
-            vScrollState.animateScrollTo(targetPx)
-        }
+        if (editorState.jumpEventId > 0L) editor.jumpToLine(line)
     }
-
-    var field by remember(editorState.selectedFileId) {
-        mutableStateOf(TextFieldValue(editorState.draftContent))
-    }
-    // Undo, snippets and reloads change the draft from outside; keep the cursor.
-    val value = if (field.text == editorState.draftContent) field
-    else field.copy(text = editorState.draftContent, composition = null)
+    var cursor by remember(editorState.selectedFileId) { mutableIntStateOf(0) }
+    var selecting by remember(editorState.selectedFileId) { mutableStateOf(false) }
     var focused by remember { mutableStateOf(false) }
+    // Where the keyboard lands when it leaves the code.
+    val leaveTarget = remember { FocusRequester() }
+    val hostView = LocalView.current
 
     var searchOpen by remember { mutableStateOf(false) }
     var showReplace by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
     var replacement by remember { mutableStateOf("") }
     var matchIndex by remember { mutableIntStateOf(0) }
-    var revealOffset by remember { mutableIntStateOf(0) }
-    var revealEvent by remember { mutableIntStateOf(0) }
     val matches = remember(editorState.draftContent, query, searchOpen) {
         if (searchOpen && EditorTools.gotoLine(query) == null) EditorTools.findMatches(editorState.draftContent, query)
         else emptyList()
     }
     val current = if (matches.isEmpty()) -1 else matchIndex.coerceIn(0, matches.lastIndex)
+    val searching = if (searchOpen && EditorTools.gotoLine(query) == null) query else ""
+    LaunchedEffect(searching, editorState.selectedFileId) { editor.search(searching) }
 
-    fun reveal(offset: Int) {
-        field = TextFieldValue(editorState.draftContent, TextRange(offset))
-        revealOffset = offset
-        revealEvent++
-    }
     fun showMatch(index: Int, list: List<IntRange> = matches) {
         if (list.isEmpty()) return
         matchIndex = Math.floorMod(index, list.size)
-        reveal(list[matchIndex].first)
+        editor.select(list[matchIndex].first, list[matchIndex].last + 1)
     }
     fun apply(edit: EditorTools.Edit) {
-        field = TextFieldValue(edit.text, TextRange(edit.cursor))
+        editor.expect(edit.text, edit.cursor)
         onDraftChange(edit.text)
     }
 
     val cmake = editorState.selectedFilePath.endsWith(".txt") || editorState.selectedFilePath.endsWith(".cmake")
-    val suggestions = remember(value.text, value.selection, cmake, focused, editorState.isPreviewMode) {
-        if (!focused || editorState.isPreviewMode || !value.selection.collapsed) emptyList()
-        else EditorTools.completions(value.text, value.selection.end, cmake)
+    val draft = editorState.draftContent
+    val suggestions = remember(draft, cursor, selecting, cmake, focused, editorState.isPreviewMode) {
+        if (!focused || editorState.isPreviewMode || selecting) emptyList()
+        else EditorTools.completions(draft, cursor.coerceAtMost(draft.length), cmake)
     }
 
     val configuration = LocalConfiguration.current
@@ -266,7 +243,9 @@ fun CodeEditorPane(
                             searchOpen = !searchOpen
                             if (searchOpen && editorState.isPreviewMode) onTogglePreview()
                         },
-                        modifier = Modifier.testTag("editor_search_button")
+                        modifier = Modifier
+                            .focusRequester(leaveTarget)
+                            .testTag("editor_search_button")
                     ) {
                         Icon(Icons.Rounded.Search, stringResource(R.string.cd_search), modifier = Modifier.size(20.dp))
                     }
@@ -339,7 +318,8 @@ fun CodeEditorPane(
                     matchIndex = 0
                     val target = EditorTools.gotoLine(it)
                     if (target != null) {
-                        reveal(EditorTools.lineStart(editorState.draftContent, target))
+                        val start = EditorTools.lineStart(editorState.draftContent, target)
+                        editor.select(start, start)
                     } else {
                         showMatch(0, EditorTools.findMatches(editorState.draftContent, it))
                     }
@@ -354,7 +334,7 @@ fun CodeEditorPane(
                 onReplaceAll = {
                     if (matches.isNotEmpty()) {
                         val text = EditorTools.replaceAll(editorState.draftContent, query, replacement)
-                        apply(EditorTools.Edit(text, value.selection.end.coerceAtMost(text.length)))
+                        apply(EditorTools.Edit(text, cursor.coerceAtMost(text.length)))
                     }
                 },
                 onClose = { searchOpen = false }
@@ -372,7 +352,7 @@ fun CodeEditorPane(
             ) {
                 suggestions.forEach { word ->
                     SuggestionChip(
-                        onClick = { apply(EditorTools.complete(value.text, value.selection.end, word)) },
+                        onClick = { apply(EditorTools.complete(draft, cursor.coerceAtMost(draft.length), word)) },
                         shape = RoundedCornerShape(6.dp),
                         label = { Text(word, fontFamily = MonoFontFamily, style = MaterialTheme.typography.labelSmall) }
                     )
@@ -423,127 +403,50 @@ fun CodeEditorPane(
         if (!isShort && searchOpen) searchBar()
 
         // Main Code Surface
-        BoxWithConstraints(
+        val errorMark = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.50f).toArgb()
+        val warnMark = LocalCodeColors.current.warn.copy(alpha = 0.14f).toArgb()
+        val targetMark = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.70f).toArgb()
+        val marks = remember(activeProblemLines, editorState.highlightLine, errorMark, warnMark, targetMark) {
+            val target = editorState.highlightLine?.let { mapOf(it to targetMark) }.orEmpty()
+            LineMarks(target + activeProblemLines.mapValues { if (it.value) errorMark else warnMark })
+        }
+        Box(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
                 .testTag("code_area")
                 .background(MaterialTheme.colorScheme.surfaceContainerLowest)
         ) {
-            // Viewport of the code: padding, numbers, divider and gap take 73 dp.
-            val editorMinWidth = (maxWidth - 73.dp).coerceAtLeast(0.dp)
-            val hScrollState = rememberScrollState()
-            val viewportHeight = constraints.maxHeight
-            Box(
+            SoraCodeEditor(
+                controller = editor,
+                fileKey = editorState.selectedFileId,
+                text = editorState.draftContent,
+                filePath = editorState.selectedFilePath,
+                readOnly = editorState.isPreviewMode,
+                marks = marks,
+                onTextChange = onDraftChange,
+                onCursorChange = { at, range ->
+                    cursor = at
+                    selecting = range
+                },
+                onFocusChange = { focused = it },
+                onShortcut = { shortcut ->
+                    when (shortcut) {
+                        EditorShortcut.LEAVE -> {
+                            hostView.findFocus()?.clearFocus()
+                            // The button is not on screen while search takes the toolbar's place.
+                            runCatching { leaveTarget.requestFocus() }
+                        }
+                        EditorShortcut.UNDO -> onUndo()
+                        EditorShortcut.REDO -> onRedo()
+                        EditorShortcut.SAVE -> onSaveFile()
+                        EditorShortcut.SEARCH -> searchOpen = true
+                    }
+                },
                 modifier = Modifier
                     .fillMaxSize()
-                    .verticalScroll(vScrollState)
-                    .padding(horizontal = 12.dp, vertical = if (isShort) 2.dp else 12.dp)
-            ) {
-                if (editorState.isPreviewMode) {
-                    Box(Modifier.horizontalScroll(hScrollState)) {
-                        SyntaxCodeViewer(
-                            content = editorState.draftContent,
-                            filePath = editorState.selectedFilePath,
-                            problemLines = activeProblemLines,
-                            highlightLine = editorState.highlightLine
-                        )
-                    }
-                } else {
-                    val linesCount = editorState.draftContent.count { it == '\n' } + 1
-                    val codeStyle = TextStyle(fontFamily = MonoFontFamily, fontSize = 12.sp, lineHeight = 18.sp)
-                    var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
-                    val cursor = remember { BringIntoViewRequester() }
-                    // Follow the cursor when it moves and when the keyboard shrinks the viewport.
-                    LaunchedEffect(value.selection, layout, viewportHeight, focused) {
-                        val result = layout ?: return@LaunchedEffect
-                        if (!focused) return@LaunchedEffect
-                        val offset = value.selection.end.coerceIn(0, result.layoutInput.text.length)
-                        val margin = with(density) { 24.dp.toPx() }
-                        cursor.bringIntoView(result.getCursorRect(offset).inflate(margin))
-                    }
-                    LaunchedEffect(revealEvent, layout == null) {
-                        val result = layout ?: return@LaunchedEffect
-                        if (revealEvent == 0) return@LaunchedEffect
-                        val offset = revealOffset.coerceIn(0, result.layoutInput.text.length)
-                        val margin = with(density) { 48.dp.toPx() }
-                        cursor.bringIntoView(result.getCursorRect(offset).inflate(margin))
-                    }
-                    val matchColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)
-                    val currentMatchColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)
-                    val highlight = remember(matches, current, matchColor) {
-                        VisualTransformation { text ->
-                            val marked = AnnotatedString.Builder(text).apply {
-                                matches.forEachIndexed { i, range ->
-                                    if (range.last < text.length) {
-                                        addStyle(
-                                            SpanStyle(background = if (i == current) currentMatchColor else matchColor),
-                                            range.first, range.last + 1
-                                        )
-                                    }
-                                }
-                            }.toAnnotatedString()
-                            TransformedText(marked, OffsetMapping.Identity)
-                        }
-                    }
-                    val errorColor = MaterialTheme.colorScheme.error
-                    val warnColor = com.example.ui.theme.LocalCodeColors.current.warn
-                    val currentColor = MaterialTheme.colorScheme.onBackground
-                    val numberColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
-                    Row {
-                        // One Text with the same style as the code, so numbers can never drift.
-                        Text(
-                            text = buildAnnotatedString {
-                                for (i in 1..linesCount) {
-                                    val isErr = activeProblemLines[i]
-                                    val color = when {
-                                        isErr == true -> errorColor
-                                        isErr == false -> warnColor
-                                        editorState.highlightLine == i -> currentColor
-                                        else -> numberColor
-                                    }
-                                    withStyle(SpanStyle(color = color)) { append(i.toString()) }
-                                    if (i < linesCount) append('\n')
-                                }
-                            },
-                            style = codeStyle,
-                            textAlign = TextAlign.End,
-                            modifier = Modifier.width(38.dp).padding(end = 8.dp).testTag("line_numbers")
-                        )
-                        Box(
-                            modifier = Modifier
-                                .width(1.dp)
-                                .height(layout?.let { with(density) { it.size.height.toDp() } } ?: (linesCount * 18).dp)
-                                .background(MaterialTheme.colorScheme.outlineVariant)
-                        )
-                        Spacer(modifier = Modifier.width(10.dp))
-                        // Only the code scrolls sideways; the numbers stay put.
-                        Box(Modifier.weight(1f).horizontalScroll(hScrollState)) {
-                            BasicTextField(
-                                value = value,
-                                onValueChange = {
-                                    val edit = if (it.selection.collapsed) {
-                                        EditorTools.autoIndent(value.text, it.text, it.selection.end)
-                                    } else null
-                                    field = if (edit == null) it else TextFieldValue(edit.text, TextRange(edit.cursor))
-                                    val text = field.text
-                                    if (text != editorState.draftContent) onDraftChange(text)
-                                },
-                                visualTransformation = highlight,
-                                textStyle = codeStyle.copy(color = MaterialTheme.colorScheme.onSurface),
-                                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                                onTextLayout = { layout = it },
-                                // Only a minimum width: long lines scroll sideways instead of wrapping.
-                                modifier = Modifier
-                                    .widthIn(min = editorMinWidth)
-                                    .bringIntoViewRequester(cursor)
-                                    .onFocusChanged { focused = it.isFocused }
-                                    .testTag("code_editor_textfield")
-                            )
-                        }
-                    }
-                }
-            }
+                    .testTag("code_editor")
+            )
         }
 
         if (!isShort && suggestions.isNotEmpty()) suggestionStrip()
