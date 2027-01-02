@@ -5,6 +5,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -56,7 +57,8 @@ class EditorSearchUiTest {
         compose.onNodeWithTag("editor_search_button").performClick()
         compose.onNodeWithTag("editor_search_field").performTextInput("led")
         compose.onNodeWithTag("editor_search_status").assertTextEquals("1/2")
-        compose.onNodeWithTag("editor_search_field").assertExists()
+        // Showing the match must not hand the keyboard to the code, or the next letters edit it.
+        compose.onNodeWithTag("editor_search_field").assertIsFocused()
         compose.onNodeWithContentDescription("Replace").performClick()
         compose.onNodeWithTag("editor_replace_field").performTextInput("pin")
         compose.onNodeWithTag("editor_replace_all").performClick()

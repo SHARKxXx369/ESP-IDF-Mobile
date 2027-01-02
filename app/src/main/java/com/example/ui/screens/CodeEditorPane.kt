@@ -2,8 +2,7 @@ package com.example.ui.screens
 
 import com.example.ui.components.isShortWindow
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.isImeVisible
+import com.example.ui.components.isKeyboardTakingRoom
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.relocation.BringIntoViewRequester
@@ -158,7 +157,7 @@ fun CodeEditorPane(
 
     // With the keyboard open in landscape there is as little room as in a low window.
     val isShort = isShortWindow() ||
-        (WindowInsets.isImeVisible && configuration.screenWidthDp > configuration.screenHeightDp)
+        (isKeyboardTakingRoom() && configuration.screenWidthDp > configuration.screenHeightDp)
     val isWide = configuration.screenWidthDp >= 600
 
     Column(modifier = modifier.fillMaxSize()) {
@@ -230,14 +229,14 @@ fun CodeEditorPane(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     IconButton(
                         onClick = onUndo,
-                        enabled = editorState.undoStack.isNotEmpty(),
+                        enabled = editorState.undoStack.isNotEmpty() && !editorState.isPreviewMode,
                         modifier = Modifier.testTag("editor_undo_button")
                     ) {
                         Icon(Icons.AutoMirrored.Rounded.Undo, stringResource(R.string.cd_undo), modifier = Modifier.size(20.dp))
                     }
                     IconButton(
                         onClick = onRedo,
-                        enabled = editorState.redoStack.isNotEmpty(),
+                        enabled = editorState.redoStack.isNotEmpty() && !editorState.isPreviewMode,
                         modifier = Modifier.testTag("editor_redo_button")
                     ) {
                         Icon(Icons.AutoMirrored.Rounded.Redo, stringResource(R.string.cd_redo), modifier = Modifier.size(20.dp))
@@ -245,7 +244,6 @@ fun CodeEditorPane(
                     IconButton(
                         onClick = {
                             searchOpen = !searchOpen
-                            if (searchOpen && editorState.isPreviewMode) onTogglePreview()
                         },
                         modifier = Modifier
                             .focusRequester(leaveTarget)
@@ -333,15 +331,20 @@ fun CodeEditorPane(
                 onPrevious = { showMatch(current - 1) },
                 onNext = { showMatch(current + 1) },
                 onReplace = {
+                    if (current >= 0 && editorState.isPreviewMode) onTogglePreview()
                     if (current >= 0) apply(EditorTools.replaceRange(editorState.draftContent, matches[current], replacement))
                 },
                 onReplaceAll = {
                     if (matches.isNotEmpty()) {
+                        if (editorState.isPreviewMode) onTogglePreview()
                         val text = EditorTools.replaceAll(editorState.draftContent, query, replacement)
                         apply(EditorTools.Edit(text, cursor.coerceAtMost(text.length)))
                     }
                 },
-                onClose = { searchOpen = false }
+                onClose = {
+                    searchOpen = false
+                    editor.focus()
+                }
             )
         }
         val suggestionStrip: @Composable () -> Unit = {
@@ -366,7 +369,7 @@ fun CodeEditorPane(
 
         // In a low window search and suggestions take the file row, never extra height.
         if (isShort && searchOpen) {
-            searchBar()
+            // The header gives its room to the search bar, drawn below.
         } else if (isShort && suggestions.isNotEmpty()) {
             suggestionStrip()
         } else if (isShort && isWide) {
@@ -404,7 +407,8 @@ fun CodeEditorPane(
         }
         }
 
-        if (!isShort && searchOpen) searchBar()
+        // Always at this one place: drawn elsewhere it would be a new field and lose its cursor.
+        if (searchOpen) searchBar()
 
         // Main Code Surface
         val errorMark = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.50f).toArgb()
@@ -443,8 +447,8 @@ fun CodeEditorPane(
                             // The button is not on screen while search takes the toolbar's place.
                             runCatching { leaveTarget.requestFocus() }
                         }
-                        EditorShortcut.UNDO -> onUndo()
-                        EditorShortcut.REDO -> onRedo()
+                        EditorShortcut.UNDO -> if (!editorState.isPreviewMode) onUndo()
+                        EditorShortcut.REDO -> if (!editorState.isPreviewMode) onRedo()
                         EditorShortcut.SAVE -> onSaveFile()
                         EditorShortcut.SEARCH -> searchOpen = true
                     }
@@ -481,7 +485,10 @@ fun CodeEditorPane(
                 )
                 snippets.forEach { snippet ->
                     SuggestionChip(
-                        onClick = { onInsertSnippet(snippet.code) },
+                        onClick = {
+                            if (editorState.isPreviewMode) onTogglePreview()
+                            onInsertSnippet(snippet.code)
+                        },
                         shape = RoundedCornerShape(6.dp),
                         label = {
                             Text(

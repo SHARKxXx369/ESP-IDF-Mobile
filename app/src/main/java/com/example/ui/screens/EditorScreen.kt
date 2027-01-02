@@ -1,8 +1,7 @@
 package com.example.ui.screens
 
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.isImeVisible
+import com.example.ui.components.isKeyboardTakingRoom
 import androidx.compose.ui.platform.LocalConfiguration
 import com.example.ui.components.isShortWindow
 import androidx.compose.material3.TabIndicatorScope
@@ -117,7 +116,7 @@ fun EditorScreen(
         val isVeryNarrow = maxWidth < 360.dp
         val isWide = maxWidth >= 840.dp
         val isShort = isShortWindow()
-        val typingInLowWindow = WindowInsets.isImeVisible &&
+        val typingInLowWindow = isKeyboardTakingRoom() &&
             LocalConfiguration.current.screenHeightDp < 600
 
         Column(modifier = Modifier.fillMaxSize()) {

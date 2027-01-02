@@ -58,4 +58,24 @@ class SyntaxTest {
         assertNull(editorShortcut(android.view.KeyEvent.KEYCODE_DPAD_LEFT, false, true))
         assertNull(editorShortcut(android.view.KeyEvent.KEYCODE_S, false, false))
     }
+
+    @Test
+    fun undoTakesBackWordsAndNotLetters() {
+        var text = ""
+        var point: Int? = null
+        var steps = 0
+        fun type(next: String) {
+            val change = EditorTools.change(text, next)
+            val removed = text.substring(change.start, change.end)
+            if (!EditorTools.continuesTyping(point, change, removed)) steps++
+            point = EditorTools.typingPoint(change, removed)
+            text = next
+        }
+        listOf("i", "in", "int", "int ", "int a", "int ab").forEach(::type)
+        assertEquals(3, steps) // "int", the space, "ab"
+        listOf("int a", "int ").forEach(::type)
+        assertEquals(4, steps) // erasing "ab" is one step
+        type("xint ")
+        assertEquals(5, steps) // typing somewhere else starts over
+    }
 }

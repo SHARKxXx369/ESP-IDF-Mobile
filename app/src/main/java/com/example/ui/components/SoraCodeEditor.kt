@@ -83,12 +83,28 @@ class CodeEditorController {
         if (text != known) pendingCursor = cursor
     }
 
+    /** Shows a match or a line. Whoever has the keyboard (the search field) keeps it. */
     fun select(start: Int, end: Int) {
         val view = editor ?: return
         val from = position(view, start)
         val to = position(view, end)
-        view.setSelectionRegion(from.line, from.column, to.line, to.column)
-        view.ensurePositionVisible(from.line, from.column)
+        val hadFocus = view.isFocused
+        // The editor asks for the focus inside setSelectionRegion; it must not get it here.
+        if (!hadFocus) view.isFocusable = false
+        try {
+            view.setSelectionRegion(
+                from.line, from.column, to.line, to.column, true, SelectionChangeEvent.CAUSE_SEARCH
+            )
+        } finally {
+            if (!hadFocus) {
+                view.isFocusable = true
+                view.isFocusableInTouchMode = true
+            }
+        }
+    }
+
+    fun focus() {
+        editor?.requestFocus()
     }
 
     fun search(query: String) {
@@ -134,6 +150,12 @@ class CodeEditorController {
         val view = editor ?: return
         var now = view.text.toString()
         if (now == known) return
+        // Some key combinations type a NUL, which no source file wants.
+        if (now.indexOf('\u0000') >= 0 && known.indexOf('\u0000') < 0) {
+            now = now.replace("\u0000", "")
+            replaceText(view, now)
+            if (now == known) return
+        }
         val indented = EditorTools.autoIndent(known, now, view.cursor.left)
         if (indented != null) {
             replaceText(view, indented.text)

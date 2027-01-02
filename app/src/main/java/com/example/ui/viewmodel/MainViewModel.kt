@@ -1,5 +1,6 @@
 package com.example.ui.viewmodel
 
+import com.example.domain.EditorTools
 import com.example.R
 import android.content.ContentResolver
 import android.net.Uri
@@ -70,6 +71,8 @@ data class PendingPartitionResize(
     val currentCsv: String,
     val proposedCsv: String
 )
+
+private const val UNDO_STEPS = 100
 
 class MainViewModel(private val container: AppContainer) : ViewModel() {
 
@@ -557,10 +560,19 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
         )
     }
 
+    /** The draft and the spot where the word being typed goes on, to undo it in one step. */
+    private var typing: Pair<String, Int>? = null
+
     fun updateDraft(newText: String) {
         val cur = _editorState.value
         if (newText == cur.draftContent) return
-        val newUndo = (cur.undoStack + cur.draftContent).takeLast(30)
+        val change = EditorTools.change(cur.draftContent, newText)
+        val removed = cur.draftContent.substring(change.start, change.end)
+        // Only while nothing else touched the draft: undo, redo or another file end the word.
+        val at = typing?.takeIf { it.first == cur.draftContent }?.second
+        val sameWord = cur.undoStack.isNotEmpty() && EditorTools.continuesTyping(at, change, removed)
+        val newUndo = if (sameWord) cur.undoStack else (cur.undoStack + cur.draftContent).takeLast(UNDO_STEPS)
+        typing = EditorTools.typingPoint(change, removed)?.let { newText to it }
         _editorState.value = cur.copy(
             draftContent = newText,
             undoStack = newUndo,
@@ -577,21 +589,23 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
     fun undo() {
         val cur = _editorState.value
         if (cur.undoStack.isEmpty()) return
+        typing = null
         val previous = cur.undoStack.last()
         _editorState.value = cur.copy(
             draftContent = previous,
             undoStack = cur.undoStack.dropLast(1),
-            redoStack = (cur.redoStack + cur.draftContent).takeLast(30)
+            redoStack = (cur.redoStack + cur.draftContent).takeLast(UNDO_STEPS)
         )
     }
 
     fun redo() {
         val cur = _editorState.value
         if (cur.redoStack.isEmpty()) return
+        typing = null
         val next = cur.redoStack.last()
         _editorState.value = cur.copy(
             draftContent = next,
-            undoStack = (cur.undoStack + cur.draftContent).takeLast(30),
+            undoStack = (cur.undoStack + cur.draftContent).takeLast(UNDO_STEPS),
             redoStack = cur.redoStack.dropLast(1)
         )
     }

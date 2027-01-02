@@ -27,6 +27,24 @@ object EditorTools {
         return Change(start, old.length - tail, new.substring(start, new.length - tail))
     }
 
+    /**
+     * True when [change] goes on with the word being typed or erased at [at], so that one undo
+     * takes back the word and not each letter.
+     */
+    fun continuesTyping(at: Int?, change: Change, removed: String): Boolean = when {
+        at == null -> false
+        removed.isEmpty() && change.insert.length == 1 -> isWordChar(change.insert[0]) && change.start == at
+        change.insert.isEmpty() && removed.length == 1 -> isWordChar(removed[0]) && change.end == at
+        else -> false
+    }
+
+    /** Where the next letter of the same word would go, or null if this change ends the group. */
+    fun typingPoint(change: Change, removed: String): Int? = when {
+        removed.isEmpty() && change.insert.length == 1 && isWordChar(change.insert[0]) -> change.start + 1
+        change.insert.isEmpty() && removed.length == 1 && isWordChar(removed[0]) -> change.start
+        else -> null
+    }
+
     fun findMatches(text: String, query: String): List<IntRange> {
         if (query.isEmpty()) return emptyList()
         val found = ArrayList<IntRange>()

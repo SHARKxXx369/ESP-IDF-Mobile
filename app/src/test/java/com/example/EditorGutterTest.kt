@@ -115,4 +115,25 @@ class EditorGutterTest {
         compose.onNodeWithTag("editor_search_button").assertIsFocused()
         compose.runOnIdle { assertFalse(editor.isFocused) }
     }
+
+    @Test
+    fun aTypedNulNeverReachesTheFileAndReadOnlyIgnoresCtrlZ() {
+        show()
+        val editor = editor()
+        compose.runOnIdle {
+            editor.setSelection(0, 4)
+            editor.commitText("\u0000")
+        }
+        compose.runOnIdle {
+            assertEquals("void f(void) {}", state.draftContent)
+            assertEquals(state.draftContent, editor.text.toString())
+            state = state.copy(isPreviewMode = true)
+        }
+        compose.runOnIdle {
+            editor.dispatchKeyEvent(
+                KeyEvent(0L, 0L, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_Z, 0, KeyEvent.META_CTRL_ON or KeyEvent.META_CTRL_LEFT_ON)
+            )
+        }
+        compose.runOnIdle { assertEquals(0, undone) }
+    }
 }

@@ -1,7 +1,7 @@
 package com.example
 
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.isImeVisible
+import com.example.ui.components.isKeyboardTakingRoom
 import androidx.compose.ui.platform.LocalConfiguration
 import android.content.Intent
 import android.os.Bundle
@@ -244,7 +244,7 @@ private fun IdfStudioAppShell(
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val useRail = maxWidth >= 600.dp
         val shortWindow = isShortWindow()
-        val keyboardOpen = WindowInsets.isImeVisible
+        val keyboardOpen = isKeyboardTakingRoom()
         // With the keyboard open on a landscape phone only the code and its file row fit.
         val typingInLowWindow = keyboardOpen && LocalConfiguration.current.screenHeightDp < 600
 
