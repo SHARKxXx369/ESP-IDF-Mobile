@@ -2,6 +2,7 @@ package com.example
 
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import com.example.ui.components.isKeyboardTakingRoom
+import com.example.ui.components.UpdateNotice
 import androidx.compose.ui.platform.LocalConfiguration
 import android.content.Intent
 import android.os.Bundle
@@ -241,6 +242,8 @@ private fun IdfStudioAppShell(
         }
     }
 
+    UpdateNotice()
+
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val useRail = maxWidth >= 600.dp
         val shortWindow = isShortWindow()
@@ -415,6 +418,9 @@ private fun IdfStudioAppShell(
                             onSaveFile = viewModel::saveActiveFile,
                             onAddFile = viewModel::addNewFile,
                             onDeleteFile = viewModel::deleteActiveFile,
+                            onRenameFile = viewModel::renameActiveFile,
+                            onCreateComponent = viewModel::createComponent,
+                            onAddDependency = viewModel::addDependency,
                             onUpdateSdkConfig = viewModel::updateSdkConfigEntry,
                             onSavePartitions = viewModel::savePartitions,
                             onChangeFlashSize = viewModel::setProjectFlashSize,

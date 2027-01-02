@@ -408,4 +408,35 @@
     <string name="cd_search_close">Cerrar búsqueda</string>
     <string name="msg_target_assumed">\nEl proyecto no indica chip: se eligió ESP32-S3. Cámbialo si no es ese.</string>
     <string name="msg_unknown_chip">Esta app no admite el chip \"%1$s\". Elige otro para el proyecto.</string>
+    <string name="editor_add_title">Agregar al proyecto</string>
+    <string name="add_kind_file">Archivo</string>
+    <string name="add_kind_component">Componente</string>
+    <string name="add_kind_dependency">Librería del registro</string>
+    <string name="add_component_hint">Nombre en minúsculas, por ejemplo sensor. Se crea en components/ con su header y CMakeLists.txt.</string>
+    <string name="add_dependency_hint">Nombre de components.espressif.com. Se agrega a main/idf_component.yml y se descarga al compilar.</string>
+    <string name="add_dependency_version">Versión (* = la última)</string>
+    <string name="editor_rename_title">Renombrar o mover</string>
+    <string name="editor_rename_hint">Cambia la ruta para moverlo a otra carpeta.</string>
+    <string name="action_rename">Renombrar</string>
+    <string name="cd_rename_file">Renombrar archivo</string>
+    <string name="msg_bad_path">Esa ruta no es válida.</string>
+    <string name="msg_file_exists">%1$s ya existe.</string>
+    <string name="msg_renamed">Renombrado a %1$s</string>
+    <string name="msg_bad_component">Usa minúsculas, números y _ (que no sea main).</string>
+    <string name="msg_component_created">Componente %1$s creado</string>
+    <string name="msg_bad_dependency">Revisa el nombre o la versión.</string>
+    <string name="msg_dependency_by_hand">Agrégala a mano en %1$s.</string>
+    <string name="msg_dependency_added">%1$s agregada. Se descarga en la próxima compilación.</string>
+    <string name="about_check_updates">Buscar actualizaciones</string>
+    <string name="about_copy_diagnostics">Copiar diagnóstico</string>
+    <string name="about_privacy_licenses">Privacidad y licencias</string>
+    <string name="about_copied">Diagnóstico copiado. Léelo antes de compartirlo.</string>
+    <string name="about_checking">Buscando…</string>
+    <string name="about_check_failed">No se pudo comprobar. Intenta más tarde.</string>
+    <string name="about_up_to_date">Tienes la última versión.</string>
+    <string name="about_privacy_text">Tus proyectos se quedan en este dispositivo. La app no tiene cuentas, anuncios ni analítica. Usa internet para descargar el motor de compilación y buscar actualizaciones (GitHub), y para descargar librerías al compilar (registro de componentes de Espressif). Compila solo proyectos de confianza: compilar ejecuta su código en este dispositivo.</string>
+    <string name="update_title">Versión nueva</string>
+    <string name="update_message">Está disponible la versión %1$s. Tus proyectos se conservan al instalarla encima.</string>
+    <string name="update_download">Descargar</string>
+    <string name="update_later">Después</string>
 </resources>

@@ -1,0 +1,23 @@
+ESP-IDF Mobile / third-party software
+
+sora-editor 0.24.7 (code editor)
+License: GNU LGPL 2.1
+Source: https://github.com/Rosemoe/sora-editor
+
+AndroidX, Jetpack Compose, Room, Kotlin, kotlinx.coroutines, Moshi, Coil
+License: Apache License 2.0
+
+JetBrains Mono (font)
+License: SIL Open Font License 1.1
+Source: https://github.com/JetBrains/JetBrainsMono
+
+ESP-IDF 6.1.1 (downloaded by the build engine, not inside the APK)
+License: Apache License 2.0, with components under their own licenses
+Source: https://github.com/espressif/esp-idf
+
+The licenses of proot, libtalloc and libandroid-shmem are listed in the
+build engine screen, under "Licenses".
+
+Inter and Space Grotesk (fonts)
+License: SIL Open Font License 1.1
+Sources: https://github.com/rsms/inter and https://github.com/floriankarsten/space-grotesk

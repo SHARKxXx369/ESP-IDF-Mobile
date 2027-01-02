@@ -409,4 +409,35 @@
     <string name="cd_search_close">Close search</string>
     <string name="msg_target_assumed">\nThe project does not name a chip: ESP32-S3 was chosen. Change it if needed.</string>
     <string name="msg_unknown_chip">This app does not support the chip \"%1$s\". Choose another one for the project.</string>
+    <string name="editor_add_title">Add to project</string>
+    <string name="add_kind_file">File</string>
+    <string name="add_kind_component">Component</string>
+    <string name="add_kind_dependency">Registry library</string>
+    <string name="add_component_hint">Name in lowercase, such as sensor. It is created in components/ with its header and CMakeLists.txt.</string>
+    <string name="add_dependency_hint">Name from components.espressif.com. It is added to main/idf_component.yml and downloaded when you build.</string>
+    <string name="add_dependency_version">Version (* = latest)</string>
+    <string name="editor_rename_title">Rename or move</string>
+    <string name="editor_rename_hint">Change the path to move it to another folder.</string>
+    <string name="action_rename">Rename</string>
+    <string name="cd_rename_file">Rename file</string>
+    <string name="msg_bad_path">That path is not valid.</string>
+    <string name="msg_file_exists">%1$s already exists.</string>
+    <string name="msg_renamed">Renamed to %1$s</string>
+    <string name="msg_bad_component">Use lowercase letters, numbers and _ (not main).</string>
+    <string name="msg_component_created">Component %1$s created</string>
+    <string name="msg_bad_dependency">Check the name or the version.</string>
+    <string name="msg_dependency_by_hand">Add it by hand in %1$s.</string>
+    <string name="msg_dependency_added">%1$s added. It is downloaded on the next build.</string>
+    <string name="about_check_updates">Check for updates</string>
+    <string name="about_copy_diagnostics">Copy diagnostics</string>
+    <string name="about_privacy_licenses">Privacy and licenses</string>
+    <string name="about_copied">Diagnostics copied. Read it before you share it.</string>
+    <string name="about_checking">Checking…</string>
+    <string name="about_check_failed">Could not check. Try again later.</string>
+    <string name="about_up_to_date">You have the latest version.</string>
+    <string name="about_privacy_text">Your projects stay on this device. The app has no accounts, ads or analytics. It uses the internet to download the build engine and check for updates (GitHub), and to download libraries when you build (Espressif component registry). Only build projects you trust: building runs their code on this device.</string>
+    <string name="update_title">New version</string>
+    <string name="update_message">Version %1$s is available. Your projects are kept when you install it over this one.</string>
+    <string name="update_download">Download</string>
+    <string name="update_later">Later</string>
 </resources>

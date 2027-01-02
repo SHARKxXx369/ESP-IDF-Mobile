@@ -179,6 +179,13 @@ class ProjectRepository(private val dao: EspIdfDao) {
         dao.touchProject(projectId, now)
     }
 
+    suspend fun renameFile(fileId: Long, projectId: Long, newPath: String) {
+        val file = dao.getFilesForProject(projectId).firstOrNull { it.id == fileId } ?: return
+        val now = System.currentTimeMillis()
+        dao.upsertFile(file.copy(relativePath = newPath, updatedAt = now))
+        dao.touchProject(projectId, now)
+    }
+
     suspend fun deleteFile(fileId: Long, projectId: Long) {
         dao.deleteFileById(fileId)
         dao.touchProject(projectId)

@@ -74,6 +74,9 @@ fun EditorScreen(
     onSaveFile: () -> Unit,
     onAddFile: (String) -> Unit,
     onDeleteFile: () -> Unit,
+    onRenameFile: (String) -> Unit = {},
+    onCreateComponent: (String) -> Unit = {},
+    onAddDependency: (String, String) -> Unit = { _, _ -> },
     onUpdateSdkConfig: (String, SdkConfigValue) -> Unit,
     onSavePartitions: (List<PartitionEntry>) -> Unit,
     onChangeFlashSize: (Int) -> Unit,
@@ -241,6 +244,9 @@ fun EditorScreen(
                     onSaveFile = onSaveFile,
                     onAddFile = onAddFile,
                     onDeleteFile = onDeleteFile,
+                    onRenameFile = onRenameFile,
+                    onCreateComponent = onCreateComponent,
+                    onAddDependency = onAddDependency,
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth()

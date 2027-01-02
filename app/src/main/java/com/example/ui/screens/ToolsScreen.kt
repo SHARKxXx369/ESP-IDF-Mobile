@@ -50,6 +50,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.ui.components.AboutCard
 import com.example.data.local.EspProjectEntity
 import com.example.domain.EspTarget
 import com.example.domain.PinCaution
@@ -156,6 +157,8 @@ fun ToolsScreen(
                     }
                 }
             }
+
+            item { AboutCard(onCopied) }
 
             // Target Chip Selector
             item {

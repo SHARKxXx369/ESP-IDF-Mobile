@@ -61,6 +61,9 @@ import com.example.domain.EditorTools
 import com.example.domain.EspSnippets
 import com.example.domain.ProjectPaths
 import com.example.ui.components.EditorSearchBar
+import com.example.ui.components.AddToProjectDialog
+import com.example.ui.components.RenameFileDialog
+import androidx.compose.material.icons.rounded.DriveFileRenameOutline
 import com.example.ui.components.CodeEditorController
 import com.example.ui.components.EditorShortcut
 import androidx.compose.ui.focus.FocusRequester
@@ -91,11 +94,14 @@ fun CodeEditorPane(
     onSaveFile: () -> Unit,
     onAddFile: (String) -> Unit,
     onDeleteFile: () -> Unit,
+    onRenameFile: (String) -> Unit = {},
+    onCreateComponent: (String) -> Unit = {},
+    onAddDependency: (String, String) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier
 ) {
     var showAddDialog by remember { mutableStateOf(false) }
     var showDeleteDialog by remember { mutableStateOf(false) }
-    var newFilePath by remember { mutableStateOf("main/sensor.c") }
+    var showRenameDialog by remember { mutableStateOf(false) }
     val activeProblemLines = remember(editorState.selectedFilePath, fileProblemLines) {
         val norm = editorState.selectedFilePath.replace('\\', '/').trimStart('/')
         fileProblemLines[norm]
@@ -275,6 +281,18 @@ fun CodeEditorPane(
         }
         val fileButtons: @Composable () -> Unit = {
                 Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(
+                        onClick = { showRenameDialog = true },
+                        enabled = editorState.selectedFileId != null,
+                        modifier = Modifier.testTag("rename_file_button")
+                    ) {
+                        Icon(
+                            Icons.Rounded.DriveFileRenameOutline,
+                            stringResource(R.string.cd_rename_file),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
                     if (files.size > 1) {
                         IconButton(
                             onClick = { showDeleteDialog = true },
@@ -505,42 +523,16 @@ fun CodeEditorPane(
     }
 
     if (showAddDialog) {
-        AlertDialog(
-            onDismissRequest = { showAddDialog = false },
-            title = { Text(stringResource(R.string.editor_add_file_title)) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        text = stringResource(R.string.editor_add_file_hint),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    OutlinedTextField(
-                        value = newFilePath,
-                        onValueChange = { newFilePath = it },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        onAddFile(newFilePath)
-                        showAddDialog = false
-                    }
-                ) { Text(stringResource(R.string.action_create)) }
-            },
-            dismissButton = {
-                TextButton(
-                    onClick = { showAddDialog = false },
-                    colors = androidx.compose.material3.ButtonDefaults.textButtonColors(
-                        contentColor = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                ) { Text(stringResource(R.string.action_cancel)) }
-            }
+        AddToProjectDialog(
+            onAddFile = onAddFile,
+            onCreateComponent = onCreateComponent,
+            onAddDependency = onAddDependency,
+            onDismiss = { showAddDialog = false }
         )
+    }
+
+    if (showRenameDialog) {
+        RenameFileDialog(editorState.selectedFilePath, onRenameFile) { showRenameDialog = false }
     }
 
     if (showDeleteDialog) {
