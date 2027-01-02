@@ -1,5 +1,8 @@
 package com.example.ui.screens
 
+import com.example.ui.components.isShortWindow
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -59,6 +62,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -135,16 +139,12 @@ fun MonitorScreen(
     }
 
     BoxWithConstraints(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-        val isWide = maxWidth >= 840.dp
+        val isShort = isShortWindow()
+        val isWide = maxWidth >= 840.dp && !isShort
         val maxContentWidth = if (isWide) 1280.dp else 900.dp
+        val twoPanes = isShort && maxWidth >= 480.dp
 
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .widthIn(max = maxContentWidth)
-                .padding(horizontal = if (isWide) 16.dp else 12.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
+        val connectionCard: @Composable () -> Unit = {
             // Connection Header Card (single-row on wide tablets, stacked on phones)
             Surface(
                 shape = MaterialTheme.shapes.large,
@@ -163,7 +163,7 @@ fun MonitorScreen(
                             StatusLed(active = connectedDevice != null)
                             Column {
                                 Text(
-                                    text = connectedDevice?.chipLabel ?: devices.firstOrNull()?.chipLabel ?: "Serial Monitor",
+                                    text = connectedDevice?.chipLabel ?: devices.firstOrNull()?.chipLabel ?: stringResource(R.string.monitor_title_fallback),
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.Bold,
                                     maxLines = 1,
@@ -172,12 +172,16 @@ fun MonitorScreen(
                                 Text(
                                     text = when {
                                         connectedDevice != null && connectedDevice.isNativeUsb ->
-                                            "${connectedDevice.vidPidHex} • Native USB"
+                                            stringResource(R.string.monitor_status_native_usb, connectedDevice.vidPidHex)
                                         connectedDevice != null ->
-                                            "${connectedDevice.vidPidHex} • $baudRate 8N1"
+                                            stringResource(R.string.monitor_status_uart, connectedDevice.vidPidHex, baudRate)
                                         devices.isNotEmpty() ->
-                                            "${devices.size} device(s) detected • ${devices.first().vidPidHex}"
-                                        else -> "Disconnected • Waiting for USB-OTG"
+                                            stringResource(
+                                                R.string.monitor_status_detected,
+                                                pluralStringResource(R.plurals.devices_detected, devices.size, devices.size),
+                                                devices.first().vidPidHex
+                                            )
+                                        else -> stringResource(R.string.monitor_status_disconnected)
                                     },
                                     fontFamily = MonoFontFamily,
                                     style = MaterialTheme.typography.labelSmall,
@@ -213,7 +217,7 @@ fun MonitorScreen(
                                     ) {
                                         listOf(9600, 57600, 115200, 230400, 460800, 921600).forEach { rate ->
                                             DropdownMenuItem(
-                                                text = { Text("$rate baud", fontFamily = MonoFontFamily) },
+                                                text = { Text(stringResource(R.string.monitor_baud_item, rate), fontFamily = MonoFontFamily) },
                                                 onClick = {
                                                     onChangeBaud(rate)
                                                     showBaudMenu = false
@@ -243,14 +247,16 @@ fun MonitorScreen(
                                     onClick = { devices.firstOrNull()?.let { onConnect(it, baudRate) } },
                                     enabled = devices.isNotEmpty() && !isUsbExclusiveBusy,
                                     shape = RoundedCornerShape(6.dp),
-                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                                    contentPadding = PaddingValues(horizontal = if (isShort) 6.dp else 12.dp, vertical = 8.dp),
                                     modifier = (if (isWide) Modifier else Modifier.weight(1.2f))
                                         .testTag("monitor_connect_button")
                                 ) {
-                                    Icon(Icons.Rounded.Link, null, modifier = Modifier.size(16.dp))
-                                    Spacer(modifier = Modifier.width(6.dp))
+                                    if (!isShort) {
+                                        Icon(Icons.Rounded.Link, null, modifier = Modifier.size(16.dp))
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                    }
                                     Text(
-                                        text = if (isUsbExclusiveBusy) "Flashing" else "Connect",
+                                        text = stringResource(if (isUsbExclusiveBusy) R.string.monitor_flashing else R.string.action_connect),
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
@@ -260,14 +266,16 @@ fun MonitorScreen(
                                     onClick = onDisconnect,
                                     shape = RoundedCornerShape(6.dp),
                                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
-                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                                    contentPadding = PaddingValues(horizontal = if (isShort) 6.dp else 12.dp, vertical = 8.dp),
                                     modifier = (if (isWide) Modifier else Modifier.weight(1.2f))
                                         .testTag("monitor_disconnect_button")
                                 ) {
-                                    Icon(Icons.Rounded.LinkOff, null, modifier = Modifier.size(16.dp))
-                                    Spacer(modifier = Modifier.width(6.dp))
+                                    if (!isShort) {
+                                        Icon(Icons.Rounded.LinkOff, null, modifier = Modifier.size(16.dp))
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                    }
                                     Text(
-                                        text = "Disconnect",
+                                        text = stringResource(R.string.action_disconnect),
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
@@ -278,10 +286,12 @@ fun MonitorScreen(
                                 enabled = connectedDevice != null,
                                 shape = RoundedCornerShape(6.dp),
                                 modifier = if (isWide) Modifier else Modifier.weight(0.85f),
-                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
+                                contentPadding = PaddingValues(horizontal = if (isShort) 6.dp else 10.dp, vertical = 8.dp)
                             ) {
-                                Icon(Icons.Rounded.RestartAlt, null, modifier = Modifier.size(16.dp))
-                                Spacer(modifier = Modifier.width(4.dp))
+                                if (!isShort) {
+                                    Icon(Icons.Rounded.RestartAlt, null, modifier = Modifier.size(16.dp))
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                }
                                 Text("EN", maxLines = 1)
                             }
                             FilledTonalButton(
@@ -289,10 +299,12 @@ fun MonitorScreen(
                                 enabled = connectedDevice != null,
                                 shape = RoundedCornerShape(6.dp),
                                 modifier = if (isWide) Modifier else Modifier.weight(0.95f),
-                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
+                                contentPadding = PaddingValues(horizontal = if (isShort) 6.dp else 10.dp, vertical = 8.dp)
                             ) {
-                                Icon(Icons.Rounded.SystemUpdateAlt, null, modifier = Modifier.size(16.dp))
-                                Spacer(modifier = Modifier.width(4.dp))
+                                if (!isShort) {
+                                    Icon(Icons.Rounded.SystemUpdateAlt, null, modifier = Modifier.size(16.dp))
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                }
                                 Text("BOOT", maxLines = 1)
                             }
                         }
@@ -331,23 +343,8 @@ fun MonitorScreen(
                     }
                 }
             }
-
-            // Search + Log Filter Chips + Actions
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                OutlinedTextField(
-                    value = searchQuery,
-                    onValueChange = { searchQuery = it },
-                    placeholder = { Text("Filter tag or text...", style = MaterialTheme.typography.bodySmall) },
-                    singleLine = true,
-                    textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = MonoFontFamily),
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("monitor_search_input")
-                )
+        }
+        val logActions: @Composable () -> Unit = {
                 IconButton(
                     onClick = {
                         if (!isPaused) {
@@ -380,8 +377,36 @@ fun MonitorScreen(
                 ) {
                     Icon(Icons.Rounded.Download, stringResource(R.string.cd_export_logs))
                 }
+        }
+        val searchRow: @Composable () -> Unit = {
+            // Search + Log Filter Chips + Actions
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedTextField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
+                    placeholder = {
+                        Text(
+                            text = stringResource(
+                                if (isShort) R.string.monitor_filter_short else R.string.monitor_filter_placeholder
+                            ),
+                            maxLines = 1,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    },
+                    singleLine = true,
+                    textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = MonoFontFamily),
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("monitor_search_input")
+                )
+                if (!isShort || twoPanes) logActions()
             }
-
+        }
+        val chipsRow: @Composable () -> Unit = {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -392,7 +417,7 @@ fun MonitorScreen(
                 FilterChip(
                     selected = selectedLevel == null,
                     onClick = { selectedLevel = null },
-                    label = { Text("ALL") }
+                    label = { Text(stringResource(R.string.label_all_upper)) }
                 )
                 listOf(
                     SerialLogLevel.ERROR,
@@ -412,28 +437,27 @@ fun MonitorScreen(
                         onClick = { isPaused = false },
                         label = {
                             Text(
-                                text = if (hiddenWhilePaused > 0) "PAUSED (+$hiddenWhilePaused)" else "PAUSED",
+                                text = if (hiddenWhilePaused > 0) {
+                                    stringResource(R.string.monitor_paused_count, hiddenWhilePaused)
+                                } else {
+                                    stringResource(R.string.monitor_paused)
+                                },
                                 fontFamily = MonoFontFamily
                             )
                         }
                     )
-                } else if (!tail.following && filteredLogs.isNotEmpty()) {
-                    FilterChip(
-                        selected = true,
-                        onClick = { tail.following = true },
-                        label = {
-                            Text("Jump to latest", fontFamily = MonoFontFamily)
-                        }
-                    )
                 }
+                if (isShort && !twoPanes) logActions()
             }
-
+        }
+        val console: @Composable (Modifier) -> Unit = { m ->
+            Box(modifier = m.testTag("monitor_log_area")) {
             // Console Viewport
             if (devices.isEmpty() && logs.isEmpty()) {
                 Box(
                     modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth(),
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState()),
                     contentAlignment = Alignment.Center
                 ) {
                     NoUsbDeviceEmptyState(onRefresh = onRefreshUsb)
@@ -443,14 +467,15 @@ fun MonitorScreen(
                     shape = MaterialTheme.shapes.medium,
                     color = MaterialTheme.colorScheme.surfaceContainerLowest,
                     modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
+                        .fillMaxSize()
                         .border(1.dp, MaterialTheme.colorScheme.outlineVariant, MaterialTheme.shapes.medium)
                 ) {
                     if (filteredLogs.isEmpty()) {
                         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                             Text(
-                                text = "Listening on serial... Connect a board to view live output.",
+                                text = stringResource(
+                                    if (connectedDevice != null) R.string.monitor_empty_connected else R.string.monitor_empty_listening
+                                ),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.padding(20.dp)
@@ -480,6 +505,8 @@ fun MonitorScreen(
                                             text = line.timeLabel.take(8),
                                             fontFamily = MonoFontFamily,
                                             fontSize = 10.sp,
+                                            lineHeight = 15.sp,
+                                            modifier = Modifier.alignByBaseline(),
                                             color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
                                         )
                                         Text(
@@ -487,6 +514,8 @@ fun MonitorScreen(
                                             fontFamily = MonoFontFamily,
                                             fontSize = 11.sp,
                                             fontWeight = FontWeight.Bold,
+                                            lineHeight = 15.sp,
+                                            modifier = Modifier.alignByBaseline(),
                                             color = levelColor
                                         )
                                         Text(
@@ -494,6 +523,7 @@ fun MonitorScreen(
                                             fontFamily = MonoFontFamily,
                                             fontSize = 11.sp,
                                             lineHeight = 15.sp,
+                                            modifier = Modifier.alignByBaseline(),
                                             color = levelColor
                                         )
                                     }
@@ -596,7 +626,23 @@ fun MonitorScreen(
                     }
                 }
             }
-
+                if (!isPaused && !tail.following && filteredLogs.isNotEmpty()) {
+                    // Over the log: in the chip row it was cut off on phones.
+                    FilledTonalButton(
+                        onClick = { tail.following = true },
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(bottom = 8.dp)
+                            .testTag("jump_to_latest_button")
+                    ) {
+                        Icon(Icons.Rounded.ArrowDownward, null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(stringResource(R.string.action_jump_to_latest), maxLines = 1)
+                    }
+                }
+            }
+        }
+        val commandBar: @Composable () -> Unit = {
             // TX Command Bar
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -606,7 +652,15 @@ fun MonitorScreen(
                 OutlinedTextField(
                     value = txInput,
                     onValueChange = { txInput = it },
-                    placeholder = { Text("Send serial command...", style = MaterialTheme.typography.bodySmall) },
+                    placeholder = {
+                        Text(
+                            text = stringResource(
+                                if (isShort) R.string.monitor_command_short else R.string.monitor_command_placeholder
+                            ),
+                            maxLines = 1,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    },
                     singleLine = true,
                     textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = MonoFontFamily),
                     modifier = Modifier
@@ -649,7 +703,74 @@ fun MonitorScreen(
                     Icon(Icons.AutoMirrored.Rounded.Send, stringResource(R.string.cd_send_command), modifier = Modifier.size(18.dp))
                 }
             }
+        }
+
+        if (twoPanes) {
+            // Phone in landscape: controls on the left, log at full height on the right.
+            Row(
+                modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Column(
+                    modifier = Modifier.weight(0.42f).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    connectionCard()
+                    commandBar()
+                    searchRow()
+                }
+                Column(modifier = Modifier.weight(0.58f)) {
+                    chipsRow()
+                    console(Modifier.weight(1f).fillMaxWidth())
+                }
+            }
+        } else if (isShort) {
+            // Half of a split screen: only what is needed to follow the log.
+            Column(modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    StatusLed(active = connectedDevice != null)
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = connectedDevice?.chipLabel ?: devices.firstOrNull()?.chipLabel ?: stringResource(R.string.monitor_title_fallback),
+                        style = MaterialTheme.typography.titleSmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    IconButton(onClick = onPulseReset, enabled = connectedDevice != null) {
+                        Icon(Icons.Rounded.RestartAlt, "EN")
+                    }
+                    if (connectedDevice != null) {
+                        IconButton(onClick = onDisconnect) {
+                            Icon(Icons.Rounded.LinkOff, stringResource(R.string.action_disconnect))
+                        }
+                    } else {
+                        IconButton(
+                            onClick = { devices.firstOrNull()?.let { onConnect(it, baudRate) } },
+                            enabled = devices.isNotEmpty() && !isUsbExclusiveBusy
+                        ) {
+                            Icon(Icons.Rounded.Link, stringResource(R.string.action_connect))
+                        }
+                    }
+                }
+                chipsRow()
+                console(Modifier.weight(1f).fillMaxWidth().padding(bottom = 6.dp))
+            }
+        } else {
+        Column(
+            modifier = Modifier
+                .widthIn(max = maxContentWidth)
+                .fillMaxSize()
+                .padding(horizontal = if (isWide) 16.dp else 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+                connectionCard()
+                searchRow()
+                chipsRow()
+                console(Modifier.weight(1f).fillMaxWidth())
+                commandBar()
             Spacer(modifier = Modifier.height(2.dp))
+        }
         }
     }
 }

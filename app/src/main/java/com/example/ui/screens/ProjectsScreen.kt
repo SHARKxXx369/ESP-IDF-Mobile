@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import com.example.ui.components.FirstStepsState
+import com.example.ui.components.FirstStepsCard
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -60,6 +62,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -98,6 +101,9 @@ fun ProjectsScreen(
     onImportZip: (android.net.Uri) -> Unit,
     onExportZip: (EspProjectEntity, android.net.Uri) -> Unit,
     onOpenFlasher: () -> Unit,
+    firstSteps: FirstStepsState? = null,
+    onOpenEngine: () -> Unit = {},
+    onDismissFirstSteps: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var showNewSheet by remember { mutableStateOf(false) }
@@ -108,6 +114,25 @@ fun ProjectsScreen(
         ActivityResultContracts.OpenDocument()
     ) { uri ->
         if (uri != null) onImportZip(uri)
+    }
+    var confirmImport by remember { mutableStateOf(false) }
+    if (confirmImport) {
+        AlertDialog(
+            onDismissRequest = { confirmImport = false },
+            title = { Text(stringResource(R.string.import_trust_title)) },
+            text = { Text(stringResource(R.string.import_trust_text)) },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        confirmImport = false
+                        importZipLauncher.launch(arrayOf("application/zip", "application/octet-stream"))
+                    }
+                ) { Text(stringResource(R.string.import_trust_continue)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmImport = false }) { Text(stringResource(R.string.action_cancel)) }
+            }
+        )
     }
 
     val exportZipLauncher = rememberLauncherForActivityResult(
@@ -122,15 +147,15 @@ fun ProjectsScreen(
 
     BoxWithConstraints(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         val isTablet = maxWidth >= 600.dp
-        val isNarrowPhone = maxWidth < 380.dp
+        val isNarrowPhone = maxWidth < 440.dp
         val projectRows = remember(projects, isTablet) {
             if (isTablet) projects.chunked(2) else projects.map { listOf(it) }
         }
 
         LazyColumn(
             modifier = Modifier
-                .fillMaxSize()
-                .widthIn(max = if (isTablet) 1140.dp else 640.dp),
+                .widthIn(max = if (isTablet) 1140.dp else 640.dp)
+                .fillMaxSize(),
             contentPadding = PaddingValues(horizontal = if (isNarrowPhone) 12.dp else 16.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
@@ -141,9 +166,21 @@ fun ProjectsScreen(
                     projectCount = projects.size,
                     isNarrow = isNarrowPhone,
                     onNewProject = { showNewSheet = true },
-                    onImportZip = { importZipLauncher.launch(arrayOf("application/zip", "application/octet-stream")) },
+                    onImportZip = { confirmImport = true },
                     onOpenFlasher = onOpenFlasher
                 )
+            }
+
+            if (firstSteps != null) {
+                item(key = "first_steps") {
+                    FirstStepsCard(
+                        state = firstSteps,
+                        onOpenEngine = onOpenEngine,
+                        onNewProject = { showNewSheet = true },
+                        onRun = { onBuildRun(BuildMode.BUILD_AND_RUN) },
+                        onDismiss = onDismissFirstSteps
+                    )
+                }
             }
 
             // Section Header
@@ -156,13 +193,13 @@ fun ProjectsScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "WORKSPACE PROJECTS",
+                        text = stringResource(R.string.projects_section_workspace),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        text = "${projects.size} total",
+                        text = stringResource(R.string.projects_total_count, projects.size),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.secondary
                     )
@@ -199,6 +236,9 @@ fun ProjectsScreen(
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
+                            Button(onClick = { showNewSheet = true }) {
+                                Text(stringResource(R.string.steps_project_action))
+                            }
                         }
                     }
                 }
@@ -277,8 +317,8 @@ fun ProjectsScreen(
     pendingDelete?.let { proj ->
         AlertDialog(
             onDismissRequest = { pendingDelete = null },
-            title = { Text("Delete project?") },
-            text = { Text("Remove \"${proj.name}\" and all of its local source, sdkconfig, and partition files?") },
+            title = { Text(stringResource(R.string.projects_delete_title)) },
+            text = { Text(stringResource(R.string.projects_delete_message, proj.name)) },
             confirmButton = {
                 Button(
                     onClick = {
@@ -287,14 +327,14 @@ fun ProjectsScreen(
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
                 ) {
-                    Text("Delete")
+                    Text(stringResource(R.string.action_delete))
                 }
             },
             dismissButton = {
                 TextButton(
                     onClick = { pendingDelete = null },
                     colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurfaceVariant)
-                ) { Text("Cancel") }
+                ) { Text(stringResource(R.string.action_cancel)) }
             }
         )
     }
@@ -345,7 +385,11 @@ private fun HeroBannerCard(
                     ) {
                         StatusLed(active = usbCount > 0, modifier = Modifier.size(7.dp))
                         Text(
-                            text = if (usbCount > 0) "$usbCount USB READY" else "USB STANDBY",
+                            text = if (usbCount > 0) {
+                                stringResource(R.string.projects_usb_ready, usbCount)
+                            } else {
+                                stringResource(R.string.projects_usb_standby)
+                            },
                             fontFamily = MonoFontFamily,
                             style = MaterialTheme.typography.labelSmall,
                             color = if (usbCount > 0) MaterialTheme.colorScheme.tertiary
@@ -368,7 +412,10 @@ private fun HeroBannerCard(
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = "$projectCount project(s) • Local workspace",
+                            text = stringResource(
+                                R.string.projects_local_workspace,
+                                pluralStringResource(R.plurals.projects_count, projectCount, projectCount)
+                            ),
                             fontFamily = MonoFontFamily,
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -392,7 +439,10 @@ private fun HeroBannerCard(
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = "$projectCount project(s) • Local workspace",
+                            text = stringResource(
+                                R.string.projects_local_workspace,
+                                pluralStringResource(R.plurals.projects_count, projectCount, projectCount)
+                            ),
                             fontFamily = MonoFontFamily,
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -417,7 +467,7 @@ private fun HeroBannerCard(
                     Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(if (isNarrow) 4.dp else 6.dp))
                     Text(
-                        text = if (isNarrow) "New" else stringResource(R.string.action_new_project),
+                        text = if (isNarrow) stringResource(R.string.action_new_compact) else stringResource(R.string.action_new_project),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -432,7 +482,7 @@ private fun HeroBannerCard(
                 ) {
                     Icon(Icons.Rounded.FileUpload, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(if (isNarrow) 3.dp else 5.dp))
-                    Text("Import", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(stringResource(R.string.action_import_compact), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 OutlinedButton(
                     onClick = onOpenFlasher,
@@ -445,7 +495,7 @@ private fun HeroBannerCard(
                 ) {
                     Icon(Icons.Rounded.Usb, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(if (isNarrow) 3.dp else 4.dp))
-                    Text("Flash", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(stringResource(R.string.action_flash_compact), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }
@@ -471,7 +521,10 @@ private fun ProjectCard(
         MaterialTheme.colorScheme.outlineVariant
     }
     val dateStr = remember(project.updatedAt) {
-        SimpleDateFormat("MMM d, HH:mm", Locale.US).format(Date(project.updatedAt))
+        SimpleDateFormat(
+            android.text.format.DateFormat.getBestDateTimePattern(Locale.getDefault(), "MMMdHm"),
+            Locale.getDefault()
+        ).format(Date(project.updatedAt))
     }
 
     Surface(
@@ -561,10 +614,14 @@ private fun ProjectCard(
                     verticalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
                     Text(
-                        text = "${project.templateName} • $fileCount files",
+                        text = stringResource(
+                            R.string.projects_card_meta,
+                            project.templateName,
+                            pluralStringResource(R.plurals.files_count, fileCount, fileCount)
+                        ),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
                     val idfLabel = project.idfVersion.takeIf { it.isNotBlank() && it != "v5.3.1" }
@@ -617,7 +674,7 @@ private fun NewProjectSheetContent(
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Text(
-            text = "Create ESP-IDF Project",
+            text = stringResource(R.string.new_project_title),
             style = MaterialTheme.typography.headlineSmall,
             color = MaterialTheme.colorScheme.onSurface
         )
@@ -625,7 +682,7 @@ private fun NewProjectSheetContent(
         OutlinedTextField(
             value = projectName,
             onValueChange = { projectName = it },
-            label = { Text("Project name (snake_case)") },
+            label = { Text(stringResource(R.string.new_project_name_label)) },
             singleLine = true,
             modifier = Modifier
                 .fillMaxWidth()
@@ -633,7 +690,7 @@ private fun NewProjectSheetContent(
         )
 
         Text(
-            text = "TARGET CHIP",
+            text = stringResource(R.string.new_project_target_chip),
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -670,17 +727,27 @@ private fun NewProjectSheetContent(
 
         if (supportedTargets.isNotEmpty()) {
             Text(
-                text = "Your build server compiles for: " + EspTarget.entries
-                    .filter { t -> supportedTargets.any { it.equals(t.id, ignoreCase = true) } }
-                    .joinToString(", ") { it.displayName },
+                text = stringResource(
+                    R.string.new_project_server_targets,
+                    EspTarget.entries
+                        .filter { t -> supportedTargets.any { it.equals(t.id, ignoreCase = true) } }
+                        .joinToString(", ") { it.displayName }
+                ),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+            if (EspTarget.entries.any { t -> supportedTargets.none { it.equals(t.id, ignoreCase = true) } }) {
+                Text(
+                    text = stringResource(R.string.new_project_more_chips),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
         }
 
         if (targetProfiles.isNotEmpty()) {
             Text(
-                text = "BOARD PROFILE",
+                text = stringResource(R.string.new_project_board_profile),
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -704,14 +771,18 @@ private fun NewProjectSheetContent(
                 }
             }
             Text(
-                text = selectedProfile.notes + (detectedFlashMb?.let { " • Detected: ${it} MB" } ?: " • Flash: ${flashSizeMb} MB"),
+                text = if (detectedFlashMb != null) {
+                    stringResource(R.string.new_project_detected_flash, selectedProfile.notes, detectedFlashMb)
+                } else {
+                    stringResource(R.string.new_project_flash_mb, selectedProfile.notes, flashSizeMb)
+                },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.secondary
             )
         }
 
         Text(
-            text = "STARTER TEMPLATE",
+            text = stringResource(R.string.new_project_starter_template),
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -761,7 +832,7 @@ private fun NewProjectSheetContent(
                 OutlinedTextField(
                     value = ledGpioText,
                     onValueChange = { ledGpioText = it.filter { ch -> ch.isDigit() }.take(2) },
-                    label = { Text("LED GPIO") },
+                    label = { Text(stringResource(R.string.new_project_led_gpio)) },
                     singleLine = true,
                     modifier = Modifier
                         .width(104.dp)
@@ -795,7 +866,7 @@ private fun NewProjectSheetContent(
                 colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
                 modifier = Modifier.weight(1f)
             ) {
-                Text("Cancel")
+                Text(stringResource(R.string.action_cancel))
             }
             Button(
                 onClick = {
@@ -808,7 +879,7 @@ private fun NewProjectSheetContent(
             ) {
                 Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(modifier = Modifier.width(6.dp))
-                Text("Create Project")
+                Text(stringResource(R.string.action_create_project))
             }
         }
     }

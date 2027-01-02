@@ -67,7 +67,8 @@ data class FlasherUiState(
 }
 
 class EspFlasherEngine(
-    private val usbSerialManager: UsbSerialManager
+    private val usbSerialManager: UsbSerialManager,
+    private val disconnectedMessage: () -> String = { "Board disconnected. Reconnect it and flash again." }
 ) {
     private val _state = MutableStateFlow(FlasherUiState())
     val state: StateFlow<FlasherUiState> = _state.asStateFlow()
@@ -472,7 +473,21 @@ class EspFlasherEngine(
             false
         } catch (e: Exception) {
             appendLog("ERROR: ${e.message}")
-            _state.value = _state.value.copy(statusError = e.message ?: "Flashing failed.")
+            // A timeout is only the symptom when the cable or board is gone.
+            // Android drops the device from the list shortly after the transfer fails, so keep looking.
+            var unplugged = false
+            for (attempt in 0..20) {
+                unplugged = !usbSerialManager.usbManager.deviceList.containsKey(device.rawDevice.deviceName)
+                if (unplugged || attempt == 20) break
+                kotlinx.coroutines.delay(100)
+            }
+            val message = if (unplugged) {
+                disconnectedMessage()
+            } else {
+                e.message ?: "Flashing failed."
+            }
+            if (unplugged) appendLog(message)
+            _state.value = _state.value.copy(statusError = message)
             false
         } finally {
             driver.close()

@@ -17,3 +17,7 @@ local.properties
 .env
 debug.keystore
 .android-preview/
+
+# Los añade el CI de idf-entorno
+app/src/main/jniLibs/
+app/src/main/assets/

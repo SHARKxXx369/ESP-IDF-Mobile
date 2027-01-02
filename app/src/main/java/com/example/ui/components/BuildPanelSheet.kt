@@ -1,5 +1,6 @@
 package com.example.ui.components
 
+import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -94,6 +95,7 @@ fun BuildPanelSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         sheetMaxWidth = 840.dp,
+        dragHandle = if (isShortWindow()) null else ({ BottomSheetDefaults.DragHandle() }),
         containerColor = MaterialTheme.colorScheme.surfaceContainer
     ) {
         BuildPanelContent(
@@ -116,9 +118,9 @@ fun BuildPanelSheet(
     if (showCancelFlashDialog) {
         AlertDialog(
             onDismissRequest = { showCancelFlashDialog = false },
-            title = { Text("Cancel flashing?") },
+            title = { Text(stringResource(R.string.build_cancel_flash_title)) },
             text = {
-                Text("Interrupting a flash in progress leaves incomplete firmware on the chip. You can re-flash safely afterwards.")
+                Text(stringResource(R.string.build_cancel_flash_message))
             },
             confirmButton = {
                 Button(
@@ -128,7 +130,7 @@ fun BuildPanelSheet(
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
                 ) {
-                    Text("Cancel flash")
+                    Text(stringResource(R.string.build_cancel_flash_confirm))
                 }
             },
             dismissButton = {
@@ -136,7 +138,7 @@ fun BuildPanelSheet(
                     onClick = { showCancelFlashDialog = false },
                     colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurfaceVariant)
                 ) {
-                    Text("Keep flashing")
+                    Text(stringResource(R.string.build_keep_flashing))
                 }
             }
         )
@@ -155,15 +157,16 @@ private fun BuildPanelContent(
 ) {
     val codeColors = LocalCodeColors.current
     val clipboard = LocalClipboardManager.current
+    val isShort = isShortWindow()
 
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .fillMaxHeight(0.84f)
+            .fillMaxHeight(if (isShort) 1f else 0.84f)
             .navigationBarsPadding()
             .padding(horizontal = 16.dp)
             .padding(bottom = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+        verticalArrangement = Arrangement.spacedBy(if (isShort) 4.dp else 10.dp)
     ) {
         // Header + Cancel/Close
         Row(
@@ -179,13 +182,18 @@ private fun BuildPanelContent(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
+                val stepsText = state.progress?.takeIf { it.total > 0 }?.let {
+                    stringResource(R.string.build_steps_progress, it.done, it.total)
+                }
                 val subtitle = buildString {
-                    state.progress?.takeIf { it.total > 0 }?.let {
-                        append("${it.done}/${it.total} steps")
-                    }
+                    if (stepsText != null) append(stepsText)
                     if (state.elapsedS > 0.0) {
                         if (isNotEmpty()) append(" • ")
                         append(String.format(Locale.US, "%.1fs", state.elapsedS))
+                    }
+                    state.size?.takeIf { isShort && it.partitionBytes > 0L }?.let {
+                        if (isNotEmpty()) append(" • ")
+                        append("${PartitionTable.formatBytes(it.appBytes)} (${it.usedPercent}%)")
                     }
                 }
                 if (subtitle.isNotEmpty()) {
@@ -262,7 +270,7 @@ private fun BuildPanelContent(
         }
 
         // App size / partition usage when build finished
-        state.size?.takeIf { it.partitionBytes > 0L }?.let { sz ->
+        state.size?.takeIf { !isShort && it.partitionBytes > 0L }?.let { sz ->
             val pct = sz.usedPercent
             Surface(
                 shape = MaterialTheme.shapes.medium,
@@ -275,7 +283,7 @@ private fun BuildPanelContent(
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Text(
-                            text = "App size",
+                            text = stringResource(R.string.build_app_size),
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.SemiBold
                         )
@@ -355,7 +363,7 @@ private fun BuildPanelContent(
                 selectedContentColor = MaterialTheme.colorScheme.onSurface,
                 unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.testTag("build_tab_problems"),
-                text = { Text("Problems ($problemsCount)") }
+                text = { Text(stringResource(R.string.build_tab_problems, problemsCount)) }
             )
             Tab(
                 selected = state.activeTabIndex == 1,
@@ -363,7 +371,7 @@ private fun BuildPanelContent(
                 selectedContentColor = MaterialTheme.colorScheme.onSurface,
                 unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.testTag("build_tab_log"),
-                text = { Text("Log (${state.logLines.size})") }
+                text = { Text(stringResource(R.string.build_tab_log, state.logLines.size)) }
             )
         }
 
@@ -400,7 +408,7 @@ private fun ProblemsList(
     if (all.isEmpty()) {
         Box(modifier = modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
             Text(
-                text = "No compiler errors or warnings.",
+                text = stringResource(R.string.build_no_problems),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -447,7 +455,7 @@ private fun ProblemsList(
                 ) {
                     Icon(
                         imageVector = if (isError) Icons.Rounded.ErrorOutline else Icons.Rounded.WarningAmber,
-                        contentDescription = if (isError) "Error" else "Warning",
+                        contentDescription = stringResource(if (isError) R.string.label_error else R.string.label_warning),
                         tint = accent,
                         modifier = Modifier.size(18.dp)
                     )
@@ -502,11 +510,11 @@ private fun BuildLogView(
                 FilterChip(
                     selected = true,
                     onClick = { tail.following = true },
-                    label = { Text("Jump to latest") }
+                    label = { Text(stringResource(R.string.action_jump_to_latest)) }
                 )
             } else {
                 Text(
-                    text = "Showing last ${lines.size} lines (cap 2000)",
+                    text = stringResource(R.string.build_log_count, lines.size),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -519,7 +527,7 @@ private fun BuildLogView(
             ) {
                 Icon(Icons.Rounded.ContentCopy, stringResource(R.string.cd_copy_build_log), modifier = Modifier.size(16.dp))
                 Spacer(modifier = Modifier.width(6.dp))
-                Text("Copy")
+                Text(stringResource(R.string.action_copy))
             }
         }
 
@@ -529,12 +537,13 @@ private fun BuildLogView(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
+                .testTag("build_log_area")
                 .border(1.dp, MaterialTheme.colorScheme.outlineVariant, MaterialTheme.shapes.medium)
         ) {
             if (lines.isEmpty()) {
                 Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                     Text(
-                        text = "No build output yet.",
+                        text = stringResource(R.string.build_log_empty),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(16.dp)
@@ -556,7 +565,7 @@ private fun BuildLogView(
                                 MaterialTheme.colorScheme.error
                             line.contains("warning:", ignoreCase = true) ->
                                 LocalCodeColors.current.warn
-                            line.startsWith("[IDF Studio]") ->
+                            line.startsWith("[ESP-IDF Mobile]") ->
                                 MaterialTheme.colorScheme.secondary
                             else -> MaterialTheme.colorScheme.onSurface
                         }
@@ -574,16 +583,23 @@ private fun BuildLogView(
     }
 }
 
+@Composable
 private fun runStateTitle(state: BuildRunState): String = when (state) {
-    BuildRunState.Idle -> "Build Panel"
-    BuildRunState.Saving -> "Saving draft..."
-    is BuildRunState.Uploading -> "Uploading ${state.projectName}..."
-    is BuildRunState.Building -> "Building (${state.status})..."
-    is BuildRunState.Downloading -> "Downloading artifacts..."
-    is BuildRunState.Probing -> "Probing ${state.deviceLabel}..."
-    is BuildRunState.Flashing -> state.segmentLabel?.let { "Flashing $it..." } ?: "Flashing..."
-    is BuildRunState.Verifying -> state.segmentLabel?.let { "Verifying $it MD5..." } ?: "Verifying MD5..."
-    is BuildRunState.Done -> if (state.awaitingBoard) "Build ready to flash" else "Build & Run complete"
-    is BuildRunState.Failed -> "Failed: ${state.message}"
+    BuildRunState.Idle -> stringResource(R.string.build_state_idle)
+    BuildRunState.Saving -> stringResource(R.string.build_state_saving)
+    is BuildRunState.Uploading -> stringResource(R.string.build_state_uploading, state.projectName)
+    is BuildRunState.Building -> stringResource(R.string.build_state_building, state.status)
+    is BuildRunState.Downloading -> stringResource(R.string.build_state_downloading)
+    is BuildRunState.Probing -> stringResource(R.string.build_state_probing, state.deviceLabel)
+    is BuildRunState.Flashing -> state.segmentLabel?.let {
+        stringResource(R.string.build_state_flashing_seg, it)
+    } ?: stringResource(R.string.build_state_flashing)
+    is BuildRunState.Verifying -> state.segmentLabel?.let {
+        stringResource(R.string.build_state_verifying_seg, it)
+    } ?: stringResource(R.string.build_state_verifying)
+    is BuildRunState.Done -> stringResource(
+        if (state.awaitingBoard) R.string.build_state_ready_to_flash else R.string.build_state_complete
+    )
+    is BuildRunState.Failed -> stringResource(R.string.build_state_failed, state.message)
     is BuildRunState.Cancelled -> state.message
 }

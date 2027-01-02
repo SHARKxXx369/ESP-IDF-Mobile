@@ -14,7 +14,9 @@ class AppContainer(context: Context) {
     val database: AppDatabase = AppDatabase.getInstance(context)
     val projectRepository: ProjectRepository = ProjectRepository(database.espIdfDao())
     val usbSerialManager: UsbSerialManager = UsbSerialManager(context.applicationContext)
-    val flasherEngine: EspFlasherEngine = EspFlasherEngine(usbSerialManager)
+    val flasherEngine: EspFlasherEngine = EspFlasherEngine(usbSerialManager) {
+        appContext.getString(R.string.msg_board_disconnected)
+    }
     val buildServerClient: BuildServerClient = BuildServerClient()
     val buildServerTokenStore: BuildServerTokenStore = BuildServerTokenStore(context.applicationContext)
     val prefs = context.getSharedPreferences("idf_studio_prefs", Context.MODE_PRIVATE)

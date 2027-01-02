@@ -95,4 +95,24 @@ class ProjectPathsTest {
             }
         }
     }
+
+    /** With CHIP_TEMPLATES_DIR set, writes every template for every chip so CI can compile and boot them. */
+    @Test
+    fun everyChipGetsItsOwnTemplates() {
+        val out = System.getenv("CHIP_TEMPLATES_DIR")?.let(::File)
+        EspTarget.entries.forEach { target ->
+            val cases = ProjectTemplates.templatesFor(target).map { it to LedType.GPIO } +
+                (ProjectTemplateType.BLINK to LedType.WS2812)
+            cases.forEach { (template, led) ->
+                val name = "${template.name}_${led.name}".lowercase()
+                val files = ProjectTemplates.generateFiles(name, target, template, ledType = led)
+                assertTrue("CONFIG_IDF_TARGET=\"${target.id}\"" in files.getValue("sdkconfig.defaults").lines())
+                out?.let { dir ->
+                    files.forEach { (path, content) ->
+                        File(dir, "${target.id}/$name/$path").apply { parentFile!!.mkdirs() }.writeText(content)
+                    }
+                }
+            }
+        }
+    }
 }

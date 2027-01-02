@@ -1,14 +1,21 @@
 package com.example
 
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.isImeVisible
+import androidx.compose.ui.platform.LocalConfiguration
 import android.content.Intent
 import android.os.Bundle
+import com.example.ui.components.isShortWindow
+import androidx.compose.foundation.layout.height
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -60,7 +67,11 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.compose.foundation.layout.Column
 import com.example.domain.ServerStatus
+import com.example.engine.Engine
+import com.example.engine.EngineSheet
+import com.example.engine.startEngine
 import com.example.ui.components.BuildPanelSheet
+import com.example.ui.components.FirstStepsState
 import com.example.ui.components.ServerAssistantSheet
 import com.example.ui.components.ServerStatusBar
 import com.example.ui.screens.EditorScreen
@@ -101,9 +112,25 @@ class MainActivity : ComponentActivity() {
         handleLaunchIntent(intent)
         setContent {
             val darkTheme by viewModel.darkTheme.collectAsStateWithLifecycle()
+            // System icons follow the app's theme, which may differ from the phone's.
+            LaunchedEffect(darkTheme) {
+                val clear = android.graphics.Color.TRANSPARENT
+                val bars = if (darkTheme) SystemBarStyle.dark(clear) else SystemBarStyle.light(clear, clear)
+                enableEdgeToEdge(statusBarStyle = bars, navigationBarStyle = bars)
+            }
             IdfStudioTheme(darkTheme = darkTheme) {
                 IdfStudioAppShell(viewModel = viewModel, darkTheme = darkTheme)
             }
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // Con el entorno ya instalado, abrir la app basta para poder compilar.
+        if (Engine.bundled(this) && Engine.installed(this) && !Engine.stoppedByUser &&
+            (Engine.state == Engine.State.STOPPED || Engine.state == Engine.State.ERROR)
+        ) {
+            startEngine(this)
         }
     }
 
@@ -129,6 +156,7 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
+@OptIn(ExperimentalLayoutApi::class)
 private fun IdfStudioAppShell(
     viewModel: MainViewModel,
     darkTheme: Boolean
@@ -157,6 +185,8 @@ private fun IdfStudioAppShell(
     val buildPanelState by viewModel.buildPanelState.collectAsStateWithLifecycle()
     val showBuildPanel by viewModel.showBuildPanel.collectAsStateWithLifecycle()
     val showServerAssistant by viewModel.showServerAssistant.collectAsStateWithLifecycle()
+    val showFirstSteps by viewModel.showFirstSteps.collectAsStateWithLifecycle()
+    val engineState by Engine.states.collectAsStateWithLifecycle()
     val uiScope = androidx.compose.runtime.rememberCoroutineScope()
 
     // Keep screen on while flashing or probing over USB
@@ -213,6 +243,10 @@ private fun IdfStudioAppShell(
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val useRail = maxWidth >= 600.dp
+        val shortWindow = isShortWindow()
+        val keyboardOpen = WindowInsets.isImeVisible
+        // With the keyboard open on a landscape phone only the code and its file row fit.
+        val typingInLowWindow = keyboardOpen && LocalConfiguration.current.screenHeightDp < 600
 
         Scaffold(
             modifier = Modifier.fillMaxSize(),
@@ -220,10 +254,14 @@ private fun IdfStudioAppShell(
             contentWindowInsets = WindowInsets.safeDrawing,
             snackbarHost = { SnackbarHost(snackbarHostState) },
             bottomBar = {
-                if (!useRail) {
+                if (!useRail && !keyboardOpen) {
                     Column {
                         HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.outlineVariant)
-                        NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest) {
+                        NavigationBar(
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+                            // The system inset is already applied by Scaffold's content insets.
+                            modifier = if (shortWindow) Modifier.height(56.dp) else Modifier
+                        ) {
                             navItems.forEach { item ->
                                 val selected = currentRoute == item.destination.route
                                 NavigationBarItem(
@@ -236,12 +274,14 @@ private fun IdfStudioAppShell(
                                             contentDescription = stringResource(item.labelRes)
                                         )
                                     },
-                                    label = {
-                                        Text(
-                                            text = stringResource(item.labelRes),
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
+                                    label = if (shortWindow) null else {
+                                        {
+                                            Text(
+                                                text = stringResource(item.labelRes),
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
                                     },
                                     colors = NavigationBarItemDefaults.colors(
                                         selectedIconColor = MaterialTheme.colorScheme.onSurface,
@@ -265,7 +305,8 @@ private fun IdfStudioAppShell(
                 if (useRail) {
                     NavigationRail(
                         containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
-                        windowInsets = WindowInsets(0, 0, 0, 0)
+                        windowInsets = WindowInsets(0, 0, 0, 0),
+                        modifier = Modifier.width(96.dp)
                     ) {
                         navItems.forEach { item ->
                             val selected = currentRoute == item.destination.route
@@ -300,13 +341,15 @@ private fun IdfStudioAppShell(
                 }
 
                 Column(modifier = Modifier.weight(1f)) {
-                    ServerStatusBar(
-                        serverStatus = buildPanelState.serverStatus,
-                        runState = buildPanelState.runState,
-                        awaitingBoardToFlash = buildPanelState.awaitingBoardToFlash,
-                        onOpenAssistant = { viewModel.setShowServerAssistant(true) },
-                        onOpenBuildPanel = { viewModel.setShowBuildPanel(true) }
-                    )
+                    if (!typingInLowWindow) {
+                        ServerStatusBar(
+                            serverStatus = buildPanelState.serverStatus,
+                            runState = buildPanelState.runState,
+                            awaitingBoardToFlash = buildPanelState.awaitingBoardToFlash,
+                            onOpenAssistant = { viewModel.setShowServerAssistant(true) },
+                            onOpenBuildPanel = { viewModel.setShowBuildPanel(true) }
+                        )
+                    }
                     NavHost(
                         navController = navController,
                         startDestination = AppDestination.PROJECTS.route,
@@ -341,7 +384,16 @@ private fun IdfStudioAppShell(
                             onExportZip = { proj, uri ->
                                 viewModel.exportProjectZip(context.contentResolver, proj, uri)
                             },
-                            onOpenFlasher = { navigateTo(AppDestination.FLASHER) }
+                            onOpenFlasher = { navigateTo(AppDestination.FLASHER) },
+                            firstSteps = if (!showFirstSteps) null else FirstStepsState(
+                                engineReady = buildPanelState.serverStatus is ServerStatus.Connected ||
+                                    buildPanelState.serverStatus is ServerStatus.Building,
+                                engineBusy = engineState == Engine.State.INSTALLING || engineState == Engine.State.STARTING,
+                                hasProject = projects.isNotEmpty(),
+                                boardConnected = usbDevices.isNotEmpty()
+                            ),
+                            onOpenEngine = { viewModel.setShowServerAssistant(true) },
+                            onDismissFirstSteps = viewModel::finishFirstSteps
                         )
                     }
 
@@ -367,7 +419,8 @@ private fun IdfStudioAppShell(
                             onSavePartitions = viewModel::savePartitions,
                             onChangeFlashSize = viewModel::setProjectFlashSize,
                             onConfirmPartitionResize = viewModel::confirmPartitionResize,
-                            onDismissPartitionResize = viewModel::dismissPartitionResize
+                            onDismissPartitionResize = viewModel::dismissPartitionResize,
+                            onOpenProjects = { navigateTo(AppDestination.PROJECTS) }
                         )
                     }
 
@@ -457,12 +510,14 @@ private fun IdfStudioAppShell(
             },
             onCancel = viewModel.buildController::cancelActiveFlow,
             onFlashNow = { viewModel.buildController.flashLastBuiltNow(context.contentResolver) },
-            onCopiedLog = { viewModel.emitMessage("Build log copied") },
+            onCopiedLog = { viewModel.emitMessage(context.getString(R.string.msg_build_log_copied)) },
             onDismiss = { viewModel.setShowBuildPanel(false) }
         )
     }
 
-    if (showServerAssistant) {
+    if (showServerAssistant && Engine.bundled(context)) {
+        EngineSheet(onDismiss = { viewModel.setShowServerAssistant(false) })
+    } else if (showServerAssistant) {
         ServerAssistantSheet(
             serverStatus = buildPanelState.serverStatus,
             idfMotorInstalled = buildPanelState.idfMotorInstalled,

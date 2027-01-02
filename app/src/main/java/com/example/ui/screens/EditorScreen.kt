@@ -1,5 +1,12 @@
 package com.example.ui.screens
 
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.isImeVisible
+import androidx.compose.ui.platform.LocalConfiguration
+import com.example.ui.components.isShortWindow
+import androidx.compose.material3.TabIndicatorScope
+import androidx.compose.material3.PrimaryScrollableTabRow
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -49,6 +56,7 @@ import com.example.ui.theme.MonoFontFamily
 import com.example.ui.viewmodel.EditorState
 import com.example.ui.viewmodel.PendingPartitionResize
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun EditorScreen(
     activeProject: EspProjectEntity?,
@@ -72,15 +80,25 @@ fun EditorScreen(
     onChangeFlashSize: (Int) -> Unit,
     onConfirmPartitionResize: (Boolean) -> Unit,
     onDismissPartitionResize: () -> Unit,
+    onOpenProjects: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     if (activeProject == null) {
         Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text(
-                text = stringResource(R.string.error_no_active_project),
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            Column(
+                modifier = Modifier.padding(24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text(
+                    text = stringResource(R.string.error_no_active_project),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                androidx.compose.material3.Button(onClick = onOpenProjects) {
+                    Text(stringResource(R.string.editor_go_projects))
+                }
+            }
         }
         return
     }
@@ -98,8 +116,12 @@ fun EditorScreen(
         val isCompactPhone = maxWidth < 460.dp
         val isVeryNarrow = maxWidth < 360.dp
         val isWide = maxWidth >= 840.dp
+        val isShort = isShortWindow()
+        val typingInLowWindow = WindowInsets.isImeVisible &&
+            LocalConfiguration.current.screenHeightDp < 600
 
         Column(modifier = Modifier.fillMaxSize()) {
+            if (!isShort && !typingInLowWindow) {
             // Project Context Bar
             Row(
                 modifier = Modifier
@@ -119,9 +141,10 @@ fun EditorScreen(
                     )
                     val idfLabel = activeProject.idfVersion.takeIf { it.isNotBlank() && it != "v5.3.1" }
                     Text(
-                        text = buildString {
-                            if (idfLabel != null) append("IDF $idfLabel • ")
-                            append("${activeProject.flashSizeMb} MB Flash")
+                        text = if (idfLabel != null) {
+                            stringResource(R.string.editor_idf_flash_mb, idfLabel, activeProject.flashSizeMb)
+                        } else {
+                            stringResource(R.string.editor_flash_mb, activeProject.flashSizeMb)
                         },
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -139,23 +162,22 @@ fun EditorScreen(
                     compact = true
                 )
             }
+            }
 
             val tabLabels = if (isCompactPhone) {
-                listOf("Code", "sdkconfig", "Partitions")
+                listOf(
+                    stringResource(R.string.editor_tab_code),
+                    "sdkconfig",
+                    stringResource(R.string.editor_tab_partitions)
+                )
             } else {
-                listOf("Code", "sdkconfig.defaults", "Partitions")
+                listOf(
+                    stringResource(R.string.editor_tab_code),
+                    "sdkconfig.defaults",
+                    stringResource(R.string.editor_tab_partitions)
+                )
             }
-            PrimaryTabRow(
-                selectedTabIndex = tabIndex,
-                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                contentColor = MaterialTheme.colorScheme.onSurface,
-                indicator = {
-                    TabRowDefaults.PrimaryIndicator(
-                        modifier = Modifier.tabIndicatorOffset(tabIndex, matchContentSize = true),
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                }
-            ) {
+            val tabs: @Composable () -> Unit = {
                 tabLabels.forEachIndexed { idx, label ->
                     Tab(
                         selected = tabIndex == idx,
@@ -173,6 +195,37 @@ fun EditorScreen(
                         }
                     )
                 }
+            }
+            val indicator: @Composable TabIndicatorScope.() -> Unit = {
+                TabRowDefaults.PrimaryIndicator(
+                    modifier = Modifier.tabIndicatorOffset(tabIndex, matchContentSize = true),
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+            }
+            if (typingInLowWindow) {
+                // Tabs and Run come back when the keyboard closes.
+            } else if (isShort) {
+                // One row instead of two: in a low window every row counts for the code.
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    PrimaryScrollableTabRow(
+                        selectedTabIndex = tabIndex,
+                        modifier = Modifier.weight(1f),
+                        edgePadding = 0.dp,
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                        indicator = indicator,
+                        tabs = tabs
+                    )
+                    BuildRunSplitButton(isBusy = isBuildBusy, onRun = onBuildRun, compact = true)
+                }
+            } else {
+                PrimaryTabRow(
+                    selectedTabIndex = tabIndex,
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                    contentColor = MaterialTheme.colorScheme.onSurface,
+                    indicator = indicator,
+                    tabs = tabs
+                )
             }
 
             when (tabIndex) {
@@ -203,8 +256,8 @@ fun EditorScreen(
                         sdkConfigContent = sdkConfigContent,
                         onUpdateEntry = onUpdateSdkConfig,
                         modifier = Modifier
-                            .fillMaxSize()
                             .widthIn(max = if (isWide) 1040.dp else 900.dp)
+                            .fillMaxSize()
                     )
                 }
                 else -> Box(
@@ -219,8 +272,8 @@ fun EditorScreen(
                         onChangeFlashSize = onChangeFlashSize,
                         onSavePartitions = onSavePartitions,
                         modifier = Modifier
-                            .fillMaxSize()
                             .widthIn(max = if (isWide) 1040.dp else 900.dp)
+                            .fillMaxSize()
                     )
                 }
             }
@@ -230,14 +283,14 @@ fun EditorScreen(
     if (pendingPartitionResize != null) {
         AlertDialog(
             onDismissRequest = onDismissPartitionResize,
-            title = { Text("Custom partition table detected") },
+            title = { Text(stringResource(R.string.partition_resize_title)) },
             text = {
                 Column(
                     modifier = Modifier.verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Text(
-                        text = "Changing flash size to ${pendingPartitionResize.newFlashSizeMb} MB will NOT silently overwrite your custom partitions.csv. Review the proposed table below:",
+                        text = stringResource(R.string.partition_resize_message, pendingPartitionResize.newFlashSizeMb),
                         style = MaterialTheme.typography.bodySmall
                     )
                     Surface(
@@ -259,13 +312,13 @@ fun EditorScreen(
                         ),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text("Keep current partitions.csv")
+                        Text(stringResource(R.string.partition_resize_keep))
                     }
                 }
             },
             confirmButton = {
                 Button(onClick = { onConfirmPartitionResize(true) }) {
-                    Text("Replace table")
+                    Text(stringResource(R.string.partition_resize_replace))
                 }
             },
             dismissButton = {
@@ -275,7 +328,7 @@ fun EditorScreen(
                         contentColor = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 ) {
-                    Text("Cancel")
+                    Text(stringResource(R.string.action_cancel))
                 }
             }
         )

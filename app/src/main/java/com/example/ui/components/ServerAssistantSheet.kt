@@ -115,7 +115,7 @@ fun ServerAssistantSheet(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "Build Server Setup",
+                    text = stringResource(R.string.assistant_title),
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold
                 )
@@ -134,39 +134,39 @@ fun ServerAssistantSheet(
             ) {
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     WizardCheckRow(
-                        label = "IDF Motor installed",
+                        label = stringResource(R.string.assistant_motor_installed),
                         detail = if (idfMotorInstalled) {
-                            "${BuildServerController.IDF_MOTOR_PACKAGE} detected"
+                            stringResource(R.string.assistant_motor_detected, BuildServerController.IDF_MOTOR_PACKAGE)
                         } else {
-                            "Install IDF Motor to run the build server"
+                            stringResource(R.string.assistant_motor_missing)
                         },
                         verified = idfMotorInstalled
                     )
                     WizardCheckRow(
-                        label = "Server responding",
+                        label = stringResource(R.string.assistant_server_responding),
                         detail = when (serverStatus) {
-                            ServerStatus.Off -> "No response on http://127.0.0.1:8765 (retrying every 2s)"
-                            is ServerStatus.Unpaired -> "Online (v${serverStatus.serverVersion ?: "?"})"
-                            is ServerStatus.Connected -> "Online • IDF ${serverStatus.idfVersion ?: "?"}"
-                            is ServerStatus.Building -> "Online • Building"
+                            ServerStatus.Off -> stringResource(R.string.assistant_server_no_response)
+                            is ServerStatus.Unpaired -> stringResource(R.string.assistant_server_online_version, serverStatus.serverVersion ?: "?")
+                            is ServerStatus.Connected -> stringResource(R.string.assistant_server_online_idf, serverStatus.idfVersion ?: "?")
+                            is ServerStatus.Building -> stringResource(R.string.assistant_server_online_building)
                         },
                         verified = serverResponding
                     )
                     WizardCheckRow(
-                        label = "Paired",
+                        label = stringResource(R.string.assistant_paired),
                         detail = if (isPaired) {
-                            "Bearer token accepted"
+                            stringResource(R.string.assistant_paired_detail)
                         } else {
-                            "Enter the 6-digit code shown by IDF Motor"
+                            stringResource(R.string.assistant_pair_hint)
                         },
                         verified = isPaired
                     )
                     WizardCheckRow(
-                        label = "Board detected",
+                        label = stringResource(R.string.assistant_board_detected),
                         detail = if (boardDetected) {
                             usbDevices.first { it.isKnownBridge }.chipLabel
                         } else {
-                            "Optional for Build only; connect via USB-OTG to flash"
+                            stringResource(R.string.assistant_board_optional)
                         },
                         verified = boardDetected
                     )
@@ -200,7 +200,7 @@ fun ServerAssistantSheet(
                         Text(stringResource(R.string.action_open_idf_motor))
                     }
                     Text(
-                        text = "Open IDF Motor, tap \"Encender motor\", then return here and enter the 6-digit code. This screen checks http://127.0.0.1:8765 every 2 seconds.",
+                        text = stringResource(R.string.assistant_open_motor_hint),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -216,7 +216,11 @@ fun ServerAssistantSheet(
                         Text(stringResource(R.string.action_download_idf_motor))
                     }
                     Text(
-                        text = "Install IDF Motor (${BuildServerController.IDF_MOTOR_PACKAGE}) from:\n${BuildServerController.IDF_MOTOR_RELEASE_URL}\nThen open it, tap \"Encender motor\", and return here to enter the 6-digit code.",
+                        text = stringResource(
+                            R.string.assistant_install_motor_hint,
+                            BuildServerController.IDF_MOTOR_PACKAGE,
+                            BuildServerController.IDF_MOTOR_RELEASE_URL
+                        ),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -232,7 +236,7 @@ fun ServerAssistantSheet(
                 ) {
                     Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text(
-                            text = "Pair with IDF Motor",
+                            text = stringResource(R.string.assistant_pair_title),
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.SemiBold
                         )
@@ -246,7 +250,7 @@ fun ServerAssistantSheet(
                                 onValueChange = { input ->
                                     pairingCode = input.filter { it.isDigit() }.take(6)
                                 },
-                                label = { Text("6-digit code") },
+                                label = { Text(stringResource(R.string.assistant_pair_code_label)) },
                                 singleLine = true,
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                 textStyle = MaterialTheme.typography.titleMedium.copy(fontFamily = MonoFontFamily),
@@ -290,7 +294,7 @@ fun ServerAssistantSheet(
                                 ) {
                                     Icon(
                                         imageVector = Icons.Rounded.ErrorOutline,
-                                        contentDescription = "Error",
+                                        contentDescription = stringResource(R.string.label_error),
                                         tint = MaterialTheme.colorScheme.error,
                                         modifier = Modifier.size(16.dp)
                                     )
@@ -315,14 +319,14 @@ fun ServerAssistantSheet(
                 ) {
                     Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(
-                            text = "Ready to build • ESP-IDF ${serverStatus.idfVersion ?: ""}",
+                            text = stringResource(R.string.assistant_ready_idf, serverStatus.idfVersion ?: ""),
                             style = MaterialTheme.typography.titleSmall,
                             color = codeColors.ok,
                             fontWeight = FontWeight.SemiBold
                         )
                         if (serverStatus.targets.isNotEmpty()) {
                             Text(
-                                text = "Targets: ${serverStatus.targets.joinToString(", ")}",
+                                text = stringResource(R.string.assistant_targets, serverStatus.targets.joinToString(", ")),
                                 fontFamily = MonoFontFamily,
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -343,7 +347,7 @@ fun ServerAssistantSheet(
             ) {
                 Icon(Icons.Rounded.Refresh, null, modifier = Modifier.size(18.dp))
                 Spacer(modifier = Modifier.width(6.dp))
-                Text("Check server now")
+                Text(stringResource(R.string.assistant_check_now))
             }
 
             Spacer(modifier = Modifier.height(4.dp))
@@ -365,7 +369,9 @@ private fun WizardCheckRow(
     ) {
         Icon(
             imageVector = if (verified) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
-            contentDescription = if (verified) "Verified" else "Not verified",
+            contentDescription = stringResource(
+                if (verified) R.string.assistant_cd_verified else R.string.assistant_cd_not_verified
+            ),
             tint = if (verified) codeColors.ok else MaterialTheme.colorScheme.outline,
             modifier = Modifier.size(20.dp)
         )

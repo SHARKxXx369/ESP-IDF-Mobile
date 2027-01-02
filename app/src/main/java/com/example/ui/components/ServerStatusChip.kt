@@ -57,16 +57,24 @@ fun ServerStatusBar(
     val (label, dotColor, isBusy) = when {
         serverStatus is ServerStatus.Building || runState is BuildRunState.Building || runState is BuildRunState.Uploading -> {
             val idf = (serverStatus as? ServerStatus.Building)?.idfVersion?.takeIf { it.isNotBlank() }
-            val text = if (idf != null) "Building • IDF $idf" else "Building..."
+            val text = if (idf != null) {
+                stringResource(R.string.server_building_idf, idf)
+            } else {
+                stringResource(R.string.server_building)
+            }
             Triple(text, MaterialTheme.colorScheme.secondary, true)
         }
         serverStatus is ServerStatus.Connected -> {
             val idf = serverStatus.idfVersion?.takeIf { it.isNotBlank() }
-            val text = if (idf != null) "IDF $idf • Connected" else "Connected"
+            val text = if (idf != null) {
+                stringResource(R.string.server_connected_idf, idf)
+            } else {
+                stringResource(R.string.server_connected)
+            }
             Triple(text, codeColors.ok, false)
         }
-        serverStatus is ServerStatus.Unpaired -> Triple("Server unpaired • Tap to pair", codeColors.warn, false)
-        else -> Triple("Build server off", MaterialTheme.colorScheme.onSurfaceVariant, false)
+        serverStatus is ServerStatus.Unpaired -> Triple(stringResource(R.string.server_unpaired), codeColors.warn, false)
+        else -> Triple(stringResource(R.string.server_off), MaterialTheme.colorScheme.onSurfaceVariant, false)
     }
 
     val showPanelButton = runState !is BuildRunState.Idle || awaitingBoardToFlash
@@ -150,7 +158,7 @@ fun ServerStatusBar(
                                 modifier = Modifier.size(14.dp)
                             )
                             Text(
-                                text = "Problems",
+                                text = stringResource(R.string.server_problems_button),
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onErrorContainer,
                                 maxLines = 1
@@ -172,8 +180,8 @@ fun ServerStatusBar(
                         Spacer(modifier = Modifier.width(5.dp))
                         Text(
                             text = when {
-                                awaitingBoardToFlash -> "Flash ready"
-                                runState.isActive -> "Output"
+                                awaitingBoardToFlash -> stringResource(R.string.server_flash_ready_button)
+                                runState.isActive -> stringResource(R.string.server_output_button)
                                 else -> stringResource(R.string.action_open_build_panel)
                             },
                             style = MaterialTheme.typography.labelMedium,

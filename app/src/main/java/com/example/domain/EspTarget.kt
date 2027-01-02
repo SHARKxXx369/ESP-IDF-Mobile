@@ -121,8 +121,9 @@ enum class EspTarget(
     );
 
     companion object {
-        fun fromId(id: String): EspTarget =
-            entries.firstOrNull { it.id.equals(id, ignoreCase = true) } ?: ESP32_S3
+        fun fromIdOrNull(id: String): EspTarget? = entries.firstOrNull { it.id.equals(id.trim(), ignoreCase = true) }
+
+        fun fromId(id: String): EspTarget = fromIdOrNull(id) ?: ESP32_S3
 
         fun fromMagic(magic: Long): EspTarget? =
             entries.firstOrNull { magic in it.chipMagicValues }

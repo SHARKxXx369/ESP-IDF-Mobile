@@ -16,8 +16,8 @@ android {
     applicationId = "com.aistudio.idfstudio.kxmpqr"
     minSdk = 24
     targetSdk = 37
-    versionCode = 13
-    versionName = "7.4.2"
+    versionCode = 29
+    versionName = "7.10.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
@@ -55,6 +55,8 @@ android {
       signingConfig = signingConfigs.getByName("debugConfig")
     }
   }
+  // proot (lo añade el CI) debe quedar como archivo real para poder ejecutarlo.
+  packaging { jniLibs { useLegacyPackaging = true } }
   compileOptions {
     sourceCompatibility = JavaVersion.VERSION_11
     targetCompatibility = JavaVersion.VERSION_11
