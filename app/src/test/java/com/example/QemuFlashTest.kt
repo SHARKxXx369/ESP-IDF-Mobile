@@ -63,6 +63,7 @@ class QemuFlashTest {
             proto.spiAttach()
             val id = proto.readSpiFlashId(detected)
             println("[qemu] flash id 0x${id.toString(16)} = ${EspRomProtocol.decodeFlashSizeMbFromJedecId(id)} MB")
+            assertEquals("flash size", 4, EspRomProtocol.decodeFlashSizeMbFromJedecId(id))
             proto.spiSetParams(4 * 1024 * 1024)
             val block = EspRomProtocol.FLASH_WRITE_SIZE
             offsets.forEach { (offset, file) ->

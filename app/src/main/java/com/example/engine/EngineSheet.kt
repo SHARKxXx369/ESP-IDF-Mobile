@@ -171,7 +171,7 @@ private fun ChipPacks(changes: Long) {
         color = MaterialTheme.colorScheme.onSurfaceVariant
     )
     packs.forEach { pack ->
-        val done = remember(changes, installing) { Engine.packInstalled(context, pack) }
+        val state = remember(changes, installing) { Engine.packState(context, pack) }
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -190,11 +190,17 @@ private fun ChipPacks(changes: Long) {
             }
             when {
                 installing == pack.id -> CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
-                done -> Text(stringResource(R.string.engine_chips_installed), color = MaterialTheme.colorScheme.tertiary)
+                state == Engine.PackState.INSTALLED -> Text(stringResource(R.string.engine_chips_installed), color = MaterialTheme.colorScheme.tertiary)
                 else -> OutlinedButton(
                     enabled = installing == null,
                     onClick = { installPack(context, pack.id) }
-                ) { Text(stringResource(R.string.engine_chips_install)) }
+                ) {
+                    Text(
+                        stringResource(
+                            if (state == Engine.PackState.OUTDATED) R.string.engine_chips_update else R.string.engine_chips_install
+                        )
+                    )
+                }
             }
         }
     }

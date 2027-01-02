@@ -32,6 +32,8 @@ class FlashSafetyTest {
         val ok = byteArrayOf(1, op, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0)
         assertTrue(EspRomProtocol.isCompleteResponse(ok, op))
         assertFalse(EspRomProtocol.isCompleteResponse(ok.copyOf(11), op))
+        // Two status bytes come from a stub loader or a damaged frame, never from the ROM.
+        assertFalse(EspRomProtocol.isCompleteResponse(ok.copyOf(10).also { it[2] = 2; it[3] = 0 }, op))
         assertFalse(EspRomProtocol.isCompleteResponse(ok, 0x02))
     }
 }

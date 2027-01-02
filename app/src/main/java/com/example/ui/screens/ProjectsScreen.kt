@@ -115,6 +115,25 @@ fun ProjectsScreen(
     ) { uri ->
         if (uri != null) onImportZip(uri)
     }
+    var confirmImport by remember { mutableStateOf(false) }
+    if (confirmImport) {
+        AlertDialog(
+            onDismissRequest = { confirmImport = false },
+            title = { Text(stringResource(R.string.import_trust_title)) },
+            text = { Text(stringResource(R.string.import_trust_text)) },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        confirmImport = false
+                        importZipLauncher.launch(arrayOf("application/zip", "application/octet-stream"))
+                    }
+                ) { Text(stringResource(R.string.import_trust_continue)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmImport = false }) { Text(stringResource(R.string.action_cancel)) }
+            }
+        )
+    }
 
     val exportZipLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/zip")
@@ -147,7 +166,7 @@ fun ProjectsScreen(
                     projectCount = projects.size,
                     isNarrow = isNarrowPhone,
                     onNewProject = { showNewSheet = true },
-                    onImportZip = { importZipLauncher.launch(arrayOf("application/zip", "application/octet-stream")) },
+                    onImportZip = { confirmImport = true },
                     onOpenFlasher = onOpenFlasher
                 )
             }

@@ -32,4 +32,12 @@ class FirstStepsTest {
         assertEquals("https://example.com/xtensa", packs[1].url)
         assertEquals(10L, packs[0].size)
     }
+
+    @Test
+    fun aNewVersionOfAPackIsOfferedAsAnUpdate() {
+        val pack = Engine.ChipPack("riscv", listOf("esp32c3"), "https://example.com", "new", 1, 1)
+        assertEquals(Engine.PackState.MISSING, Engine.packState(null as String?, pack))
+        assertEquals(Engine.PackState.OUTDATED, Engine.packState("esp32c3\nold\n", pack))
+        assertEquals(Engine.PackState.INSTALLED, Engine.packState("esp32c3\nnew\n", pack))
+    }
 }

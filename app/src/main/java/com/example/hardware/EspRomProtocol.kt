@@ -60,7 +60,8 @@ class EspRomProtocol(
         fun isCompleteResponse(bytes: ByteArray, expectedOp: Byte): Boolean {
             if (bytes.size < 10 || bytes[0] != 0x01.toByte() || bytes[1] != expectedOp) return false
             val length = (bytes[2].toInt() and 0xFF) or ((bytes[3].toInt() and 0xFF) shl 8)
-            return length >= 2 && bytes.size >= 8 + length
+            // The ROM always ends with 4 status bytes; anything shorter is a damaged frame.
+            return length >= 4 && bytes.size >= 8 + length
         }
 
         fun parseMd5Response(payload: ByteArray, statusBytesLength: Int): String {
@@ -291,9 +292,15 @@ class EspRomProtocol(
     fun spiAttach() {
         val data = ByteArray(8) // Default SPI flash pins (all zeroes)
         log("SPI_ATTACH params: 0, 0 (8 bytes)")
-        sendCommand(CMD_SPI_ATTACH, data, 0)
-        val resp = readResponse(CMD_SPI_ATTACH, 1500)
-        if (resp != null && resp.statusByte != 0) {
+        // Without this answer the flash pins may not be configured, so silence is an error, not a success.
+        var resp: CommandResponse? = null
+        for (attempt in 1..2) {
+            sendCommand(CMD_SPI_ATTACH, data, 0)
+            resp = readResponse(CMD_SPI_ATTACH, 1500)
+            if (resp != null) break
+        }
+        if (resp == null) throw IOException("SPI_ATTACH: no response from the chip")
+        if (resp.statusByte != 0) {
             val raw = resp.rawBytes.toHexString()
             log("SPI_ATTACH raw resp: $raw")
             throw IOException("SPI_ATTACH failed (error=0x${resp.errorByte.toString(16)}, raw=$raw)")
@@ -489,13 +496,8 @@ class EspRomProtocol(
                             val payloadLen = bb.getShort(2).toInt() and 0xFFFF
                             val value = bb.getInt(4).toLong() and 0xFFFFFFFFL
                             val payload = bytes.copyOfRange(8, 8 + payloadLen)
-                            val (status, err) = if (payload.size >= 4 && statusBytesLength == 4) {
-                                (payload[payload.size - 4].toInt() and 0xFF) to
-                                    (payload[payload.size - 3].toInt() and 0xFF)
-                            } else {
-                                (payload[payload.size - 2].toInt() and 0xFF) to
-                                    (payload[payload.size - 1].toInt() and 0xFF)
-                            }
+                            val (status, err) = (payload[payload.size - 4].toInt() and 0xFF) to
+                                (payload[payload.size - 3].toInt() and 0xFF)
                             return CommandResponse(value, payload, status, err, bytes)
                         }
                     }

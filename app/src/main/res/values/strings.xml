@@ -394,4 +394,8 @@
     <string name="engine_chips_installed">Installed</string>
     <string name="engine_pack_loading">Loading the new chips…</string>
     <string name="engine_pack_ready">New chips ready.</string>
+    <string name="engine_chips_update">Update</string>
+    <string name="import_trust_title">Import only projects you trust</string>
+    <string name="import_trust_text">Building a project runs its CMake code on this device. That code can use the internet and read your other projects in this app.</string>
+    <string name="import_trust_continue">Choose ZIP</string>
 </resources>

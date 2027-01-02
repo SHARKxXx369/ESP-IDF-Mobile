@@ -25,6 +25,9 @@ class EngineService : Service() {
     private val wake by lazy {
         getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "idfmotor:build").apply { setReferenceCounted(false) }
     }
+    private val installWake by lazy {
+        getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "idfmotor:install").apply { setReferenceCounted(false) }
+    }
     private val packWake by lazy {
         getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "idfmotor:chips").apply { setReferenceCounted(false) }
     }
@@ -54,7 +57,13 @@ class EngineService : Service() {
             // Un solo instalador a la vez, aunque se apague y se vuelva a encender el motor.
             synchronized(installLock) {
                 if (stopping) return
-                Engine.install(this) { stopping }
+                if (!Engine.installed(this)) try {
+                    // La primera descarga es larga: sin esto el teléfono puede dormirse con la pantalla apagada.
+                    installWake.acquire(3 * 60 * 60 * 1000L)
+                    Engine.install(this) { stopping }
+                } finally {
+                    if (installWake.isHeld) installWake.release()
+                }
             }
             if (stopping) return
             killStaleServer()
@@ -101,7 +110,7 @@ class EngineService : Service() {
         thread {
             try {
                 // La descarga sigue con la pantalla apagada.
-                packWake.acquire(60 * 60 * 1000L)
+                packWake.acquire(3 * 60 * 60 * 1000L)
                 Engine.installPack(this, pack) { stopping }
                 Engine.say(getString(R.string.engine_pack_loading))
                 for (i in 0 until 60) {

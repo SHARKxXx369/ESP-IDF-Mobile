@@ -1,5 +1,8 @@
 package com.example.engine
 
+import java.io.IOException
+import kotlin.concurrent.thread
+import java.util.concurrent.TimeUnit
 import com.example.R
 import android.content.Context
 import android.os.Build
@@ -115,10 +118,20 @@ object Engine {
         }
     }
 
-    private fun run(c: Context, vararg cmd: String) {
+    private fun run(c: Context, vararg cmd: String, cancelled: () -> Boolean = { false }) {
         val p = builder(c, cmd.toList()).start()
-        p.inputStream.bufferedReader().forEachLine { say(it) }
-        if (p.waitFor() != 0) throw IllegalStateException("falló ${cmd[0]}")
+        // Apagar el motor también detiene una extracción larga.
+        thread(isDaemon = true) {
+            while (!p.waitFor(300, TimeUnit.MILLISECONDS)) if (cancelled()) p.destroy()
+        }
+        try {
+            p.inputStream.bufferedReader().forEachLine { say(it) }
+        } catch (e: IOException) {
+            if (!cancelled()) throw e
+        }
+        val exit = p.waitFor()
+        if (cancelled()) throw InterruptedException(c.getString(R.string.engine_install_stopped))
+        if (exit != 0) throw IllegalStateException("falló ${cmd[0]}")
     }
 
     fun install(c: Context, cancelled: () -> Boolean = { false }) {
@@ -133,7 +146,7 @@ object Engine {
         marker(c).delete()
         run(c, "/system/bin/rm", "-rf", rootfs(c).absolutePath) // no sigue enlaces fuera del rootfs
         rootfs(c).mkdirs()
-        run(c, "/system/bin/tar", "-xzf", archive.absolutePath, "-C", rootfs(c).absolutePath)
+        run(c, "/system/bin/tar", "-xzf", archive.absolutePath, "-C", rootfs(c).absolutePath, cancelled = cancelled)
         marker(c).writeText(sha)
         archive.delete()
         say(c.getString(R.string.engine_installed))
@@ -163,14 +176,23 @@ object Engine {
 
     /** Vive dentro del rootfs: si el entorno se reinstala, los paquetes vuelven a pedirse. El servidor lee la primera línea. */
     private fun packMarker(c: Context, pack: ChipPack) = File(rootfs(c), "root/.espressif/chips/${pack.id}.txt")
-    fun packInstalled(c: Context, pack: ChipPack) = packMarker(c, pack).exists()
+    enum class PackState { MISSING, OUTDATED, INSTALLED }
+
+    fun packState(markerText: String?, pack: ChipPack): PackState = when {
+        markerText == null -> PackState.MISSING
+        markerText.lines().getOrNull(1)?.trim() == pack.sha256 -> PackState.INSTALLED
+        else -> PackState.OUTDATED
+    }
+
+    fun packState(c: Context, pack: ChipPack): PackState =
+        packState(runCatching { packMarker(c, pack).readText() }.getOrNull(), pack)
 
     fun installPack(c: Context, pack: ChipPack, cancelled: () -> Boolean) {
-        if (packInstalled(c, pack)) return
+        if (packState(c, pack) == PackState.INSTALLED) return
         val archive = File(c.filesDir, "chips-${pack.id}.tar.gz")
         fetch(c, pack.url, archive, pack.sha256, pack.size, pack.unpacked, cancelled)
         say(c.getString(R.string.engine_unpacking))
-        run(c, "/system/bin/tar", "-xzf", archive.absolutePath, "-C", rootfs(c).absolutePath)
+        run(c, "/system/bin/tar", "-xzf", archive.absolutePath, "-C", rootfs(c).absolutePath, cancelled = cancelled)
         packMarker(c, pack).apply {
             parentFile!!.mkdirs()
             val tmp = File(path + ".nuevo")
