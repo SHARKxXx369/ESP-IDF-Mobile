@@ -44,6 +44,7 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Save
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -72,9 +73,17 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.data.local.ProjectFileEntity
+import com.example.domain.EditorTools
 import com.example.domain.EspSnippets
 import com.example.domain.ProjectPaths
+import com.example.ui.components.EditorSearchBar
 import com.example.ui.components.SyntaxCodeViewer
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.OffsetMapping
+import androidx.compose.ui.text.input.TransformedText
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.runtime.mutableIntStateOf
 import com.example.ui.theme.MonoFontFamily
 import com.example.ui.viewmodel.EditorState
 
@@ -114,6 +123,49 @@ fun CodeEditorPane(
         }
     }
 
+    var field by remember(editorState.selectedFileId) {
+        mutableStateOf(TextFieldValue(editorState.draftContent))
+    }
+    // Undo, snippets and reloads change the draft from outside; keep the cursor.
+    val value = if (field.text == editorState.draftContent) field
+    else field.copy(text = editorState.draftContent, composition = null)
+    var focused by remember { mutableStateOf(false) }
+
+    var searchOpen by remember { mutableStateOf(false) }
+    var showReplace by remember { mutableStateOf(false) }
+    var query by remember { mutableStateOf("") }
+    var replacement by remember { mutableStateOf("") }
+    var matchIndex by remember { mutableIntStateOf(0) }
+    var revealOffset by remember { mutableIntStateOf(0) }
+    var revealEvent by remember { mutableIntStateOf(0) }
+    val matches = remember(editorState.draftContent, query, searchOpen) {
+        if (searchOpen && EditorTools.gotoLine(query) == null) EditorTools.findMatches(editorState.draftContent, query)
+        else emptyList()
+    }
+    val current = if (matches.isEmpty()) -1 else matchIndex.coerceIn(0, matches.lastIndex)
+
+    fun reveal(offset: Int) {
+        field = TextFieldValue(editorState.draftContent, TextRange(offset))
+        revealOffset = offset
+        revealEvent++
+    }
+    fun showMatch(index: Int, list: List<IntRange> = matches) {
+        if (list.isEmpty()) return
+        matchIndex = Math.floorMod(index, list.size)
+        reveal(list[matchIndex].first)
+    }
+    fun apply(edit: EditorTools.Edit) {
+        field = TextFieldValue(edit.text, TextRange(edit.cursor))
+        onDraftChange(edit.text)
+    }
+
+    val cmake = editorState.selectedFilePath.endsWith(".txt") || editorState.selectedFilePath.endsWith(".cmake")
+    val suggestions = remember(value.text, value.selection, cmake, focused, editorState.isPreviewMode) {
+        if (!focused || editorState.isPreviewMode || !value.selection.collapsed) emptyList()
+        else EditorTools.completions(value.text, value.selection.end, cmake)
+    }
+
+    val configuration = LocalConfiguration.current
     val tabLabels = remember(files) { ProjectPaths.tabLabels(files.map { it.relativePath }) }
     val snippets = remember(editorState.selectedFilePath) {
         if (editorState.selectedFilePath.endsWith(".txt") || editorState.selectedFilePath.endsWith(".cmake")) {
@@ -123,7 +175,6 @@ fun CodeEditorPane(
         }
     }
 
-    val configuration = LocalConfiguration.current
     // With the keyboard open in landscape there is as little room as in a low window.
     val isShort = isShortWindow() ||
         (WindowInsets.isImeVisible && configuration.screenWidthDp > configuration.screenHeightDp)
@@ -211,6 +262,15 @@ fun CodeEditorPane(
                         Icon(Icons.AutoMirrored.Rounded.Redo, stringResource(R.string.cd_redo), modifier = Modifier.size(20.dp))
                     }
                     IconButton(
+                        onClick = {
+                            searchOpen = !searchOpen
+                            if (searchOpen && editorState.isPreviewMode) onTogglePreview()
+                        },
+                        modifier = Modifier.testTag("editor_search_button")
+                    ) {
+                        Icon(Icons.Rounded.Search, stringResource(R.string.cd_search), modifier = Modifier.size(20.dp))
+                    }
+                    IconButton(
                         onClick = onTogglePreview,
                         modifier = Modifier.testTag("editor_toggle_preview")
                     ) {
@@ -221,7 +281,7 @@ fun CodeEditorPane(
                             modifier = Modifier.size(20.dp)
                         )
                     }
-                    Text(
+                    if (configuration.screenWidthDp >= 420) Text(
                         text = stringResource(
                             if (editorState.isPreviewMode) R.string.editor_mode_highlighted else R.string.editor_mode_editing
                         ),
@@ -263,7 +323,69 @@ fun CodeEditorPane(
                 }
         }
 
-        if (isShort && isWide) {
+        val searchBar: @Composable () -> Unit = {
+            val line = EditorTools.gotoLine(query)
+            EditorSearchBar(
+                query = query,
+                replacement = replacement,
+                showReplace = showReplace,
+                status = when {
+                    line != null -> "↵"
+                    query.isEmpty() -> ""
+                    else -> "${current + 1}/${matches.size}"
+                },
+                onQueryChange = {
+                    query = it
+                    matchIndex = 0
+                    val target = EditorTools.gotoLine(it)
+                    if (target != null) {
+                        reveal(EditorTools.lineStart(editorState.draftContent, target))
+                    } else {
+                        showMatch(0, EditorTools.findMatches(editorState.draftContent, it))
+                    }
+                },
+                onReplacementChange = { replacement = it },
+                onToggleReplace = { showReplace = !showReplace },
+                onPrevious = { showMatch(current - 1) },
+                onNext = { showMatch(current + 1) },
+                onReplace = {
+                    if (current >= 0) apply(EditorTools.replaceRange(editorState.draftContent, matches[current], replacement))
+                },
+                onReplaceAll = {
+                    if (matches.isNotEmpty()) {
+                        val text = EditorTools.replaceAll(editorState.draftContent, query, replacement)
+                        apply(EditorTools.Edit(text, value.selection.end.coerceAtMost(text.length)))
+                    }
+                },
+                onClose = { searchOpen = false }
+            )
+        }
+        val suggestionStrip: @Composable () -> Unit = {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(MaterialTheme.colorScheme.surfaceContainer)
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 10.dp)
+                    .testTag("editor_suggestions"),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                suggestions.forEach { word ->
+                    SuggestionChip(
+                        onClick = { apply(EditorTools.complete(value.text, value.selection.end, word)) },
+                        shape = RoundedCornerShape(6.dp),
+                        label = { Text(word, fontFamily = MonoFontFamily, style = MaterialTheme.typography.labelSmall) }
+                    )
+                }
+            }
+        }
+
+        // In a low window search and suggestions take the file row, never extra height.
+        if (isShort && searchOpen) {
+            searchBar()
+        } else if (isShort && suggestions.isNotEmpty()) {
+            suggestionStrip()
+        } else if (isShort && isWide) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -298,6 +420,8 @@ fun CodeEditorPane(
         }
         }
 
+        if (!isShort && searchOpen) searchBar()
+
         // Main Code Surface
         BoxWithConstraints(
             modifier = Modifier
@@ -314,7 +438,7 @@ fun CodeEditorPane(
                 modifier = Modifier
                     .fillMaxSize()
                     .verticalScroll(vScrollState)
-                    .padding(12.dp)
+                    .padding(horizontal = 12.dp, vertical = if (isShort) 2.dp else 12.dp)
             ) {
                 if (editorState.isPreviewMode) {
                     Box(Modifier.horizontalScroll(hScrollState)) {
@@ -328,14 +452,7 @@ fun CodeEditorPane(
                 } else {
                     val linesCount = editorState.draftContent.count { it == '\n' } + 1
                     val codeStyle = TextStyle(fontFamily = MonoFontFamily, fontSize = 12.sp, lineHeight = 18.sp)
-                    var field by remember(editorState.selectedFileId) {
-                        mutableStateOf(TextFieldValue(editorState.draftContent))
-                    }
-                    // Undo, snippets and reloads change the draft from outside; keep the cursor.
-                    val value = if (field.text == editorState.draftContent) field
-                    else field.copy(text = editorState.draftContent, composition = null)
                     var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
-                    var focused by remember { mutableStateOf(false) }
                     val cursor = remember { BringIntoViewRequester() }
                     // Follow the cursor when it moves and when the keyboard shrinks the viewport.
                     LaunchedEffect(value.selection, layout, viewportHeight, focused) {
@@ -344,6 +461,30 @@ fun CodeEditorPane(
                         val offset = value.selection.end.coerceIn(0, result.layoutInput.text.length)
                         val margin = with(density) { 24.dp.toPx() }
                         cursor.bringIntoView(result.getCursorRect(offset).inflate(margin))
+                    }
+                    LaunchedEffect(revealEvent, layout == null) {
+                        val result = layout ?: return@LaunchedEffect
+                        if (revealEvent == 0) return@LaunchedEffect
+                        val offset = revealOffset.coerceIn(0, result.layoutInput.text.length)
+                        val margin = with(density) { 48.dp.toPx() }
+                        cursor.bringIntoView(result.getCursorRect(offset).inflate(margin))
+                    }
+                    val matchColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)
+                    val currentMatchColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)
+                    val highlight = remember(matches, current, matchColor) {
+                        VisualTransformation { text ->
+                            val marked = AnnotatedString.Builder(text).apply {
+                                matches.forEachIndexed { i, range ->
+                                    if (range.last < text.length) {
+                                        addStyle(
+                                            SpanStyle(background = if (i == current) currentMatchColor else matchColor),
+                                            range.first, range.last + 1
+                                        )
+                                    }
+                                }
+                            }.toAnnotatedString()
+                            TransformedText(marked, OffsetMapping.Identity)
+                        }
                     }
                     val errorColor = MaterialTheme.colorScheme.error
                     val warnColor = com.example.ui.theme.LocalCodeColors.current.warn
@@ -381,9 +522,14 @@ fun CodeEditorPane(
                             BasicTextField(
                                 value = value,
                                 onValueChange = {
-                                    field = it
-                                    if (it.text != editorState.draftContent) onDraftChange(it.text)
+                                    val edit = if (it.selection.collapsed) {
+                                        EditorTools.autoIndent(value.text, it.text, it.selection.end)
+                                    } else null
+                                    field = if (edit == null) it else TextFieldValue(edit.text, TextRange(edit.cursor))
+                                    val text = field.text
+                                    if (text != editorState.draftContent) onDraftChange(text)
                                 },
+                                visualTransformation = highlight,
                                 textStyle = codeStyle.copy(color = MaterialTheme.colorScheme.onSurface),
                                 cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                                 onTextLayout = { layout = it },
@@ -400,8 +546,10 @@ fun CodeEditorPane(
             }
         }
 
+        if (!isShort && suggestions.isNotEmpty()) suggestionStrip()
+
         // No room for snippets in a low window
-        if (!isShort) {
+        if (!isShort && suggestions.isEmpty()) {
         // Snippet Quick-Insert Strip
         Surface(
             color = MaterialTheme.colorScheme.surfaceContainer,

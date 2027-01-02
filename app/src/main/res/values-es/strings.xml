@@ -397,4 +397,13 @@
     <string name="import_trust_title">Importa solo proyectos de confianza</string>
     <string name="import_trust_text">Al compilar un proyecto se ejecuta su código CMake en este dispositivo. Ese código puede usar internet y leer tus otros proyectos de esta app.</string>
     <string name="import_trust_continue">Elegir ZIP</string>
+    <string name="editor_search_hint">Buscar, o :línea</string>
+    <string name="editor_replace_hint">Reemplazar por</string>
+    <string name="editor_replace_one">Uno</string>
+    <string name="editor_replace_all">Todo</string>
+    <string name="cd_search">Buscar y reemplazar</string>
+    <string name="cd_search_previous">Coincidencia anterior</string>
+    <string name="cd_search_next">Coincidencia siguiente</string>
+    <string name="cd_search_replace">Reemplazar</string>
+    <string name="cd_search_close">Cerrar búsqueda</string>
 </resources>
