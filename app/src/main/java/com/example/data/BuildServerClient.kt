@@ -80,7 +80,8 @@ class BuildServerClient(
         projectName: String,
         targetId: String,
         zipBytes: ByteArray,
-        clean: Boolean = false
+        clean: Boolean = false,
+        configureOnly: Boolean = false
     ): Result<BuildStartResponse> = withContext(Dispatchers.IO) {
         runCatching {
             require(isValidProjectName(projectName)) {
@@ -89,7 +90,8 @@ class BuildServerClient(
             val encProject = URLEncoder.encode(projectName, Charsets.UTF_8.name())
             val encTarget = URLEncoder.encode(targetId.lowercase(), Charsets.UTF_8.name())
             val cleanQuery = if (clean) "&clean=1" else ""
-            val path = "/build?project=$encProject&target=$encTarget$cleanQuery"
+            val modeQuery = if (configureOnly) "&mode=config" else ""
+            val path = "/build?project=$encProject&target=$encTarget$cleanQuery$modeQuery"
             val conn = openConnection(
                 path = path,
                 method = "POST",
@@ -206,6 +208,31 @@ class BuildServerClient(
         }
     }
 
+    /** menuconfig over a configured project: open, set, save or close. Returns the JSON answer. */
+    suspend fun config(
+        token: String,
+        projectName: String,
+        action: String,
+        body: String = "{}"
+    ): Result<String> = withContext(Dispatchers.IO) {
+        runCatching {
+            require(isValidProjectName(projectName)) { "Invalid project name '$projectName'." }
+            val conn = openConnection(
+                path = "/config/$projectName/$action",
+                method = "POST",
+                token = token,
+                contentType = "application/json; charset=utf-8",
+                bodyBytes = body.toByteArray(Charsets.UTF_8),
+                timeoutMs = CONFIG_TIMEOUT_MS
+            )
+            try {
+                readResponseOrThrow(conn)
+            } finally {
+                conn.disconnect()
+            }
+        }
+    }
+
     private fun openConnection(
         path: String,
         method: String,
@@ -293,6 +320,7 @@ class BuildServerClient(
         val PROJECT_NAME_REGEX = Regex("^[A-Za-z0-9_][A-Za-z0-9_-]{0,63}$")
         private const val MAX_JSON_RESPONSE_BYTES = 4 * 1024 * 1024
         private const val MAX_ERROR_BYTES = 256 * 1024
+        private const val CONFIG_TIMEOUT_MS = 180_000
         private const val MAX_ARTIFACTS_ZIP_BYTES = 32 * 1024 * 1024
 
         fun isValidProjectName(name: String): Boolean = PROJECT_NAME_REGEX.matches(name)

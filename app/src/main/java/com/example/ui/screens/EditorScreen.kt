@@ -78,6 +78,7 @@ fun EditorScreen(
     onCreateComponent: (String) -> Unit = {},
     onAddDependency: (String, String) -> Unit = { _, _ -> },
     onUpdateSdkConfig: (String, SdkConfigValue) -> Unit,
+    onOpenMenuconfig: () -> Unit = {},
     onSavePartitions: (List<PartitionEntry>) -> Unit,
     onChangeFlashSize: (Int) -> Unit,
     onConfirmPartitionResize: (Boolean) -> Unit,
@@ -260,6 +261,7 @@ fun EditorScreen(
                     SdkConfigPane(
                         sdkConfigContent = sdkConfigContent,
                         onUpdateEntry = onUpdateSdkConfig,
+                        onOpenMenuconfig = onOpenMenuconfig,
                         modifier = Modifier
                             .widthIn(max = if (isWide) 1040.dp else 900.dp)
                             .fillMaxSize()

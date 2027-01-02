@@ -131,6 +131,25 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
     )
     val buildPanelState: StateFlow<BuildPanelUiState> = buildController.state
 
+    val menuconfig = MenuconfigController(
+        appContext = container.appContext,
+        scope = viewModelScope,
+        client = container.buildServerClient,
+        tokenStore = container.buildServerTokenStore,
+        repo = repo,
+        beforeOpen = { saveDirtyDraftNow() },
+        onNotify = { emitMessage(it) }
+    )
+
+    fun openMenuconfig() {
+        val project = activeProject.value ?: return
+        if (buildPanelState.value.runState.isActive) {
+            emitMessage(str(R.string.msg_busy))
+            return
+        }
+        menuconfig.open(project)
+    }
+
     @Volatile private var reconnectingAfterFlash: Boolean = false
 
     val projects: StateFlow<List<EspProjectEntity>> = repo.projects

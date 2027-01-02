@@ -16,6 +16,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -45,6 +46,7 @@ import com.example.ui.theme.MonoFontFamily
 fun SdkConfigPane(
     sdkConfigContent: String,
     onUpdateEntry: (String, SdkConfigValue) -> Unit,
+    onOpenMenuconfig: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     var query by remember { mutableStateOf("") }
@@ -82,6 +84,15 @@ fun SdkConfigPane(
     }
 
     Column(modifier = modifier.fillMaxSize()) {
+        Button(
+            onClick = onOpenMenuconfig,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 16.dp, end = 16.dp, top = 8.dp)
+                .testTag("open_menuconfig")
+        ) {
+            Text(stringResource(R.string.menuconfig_open))
+        }
         OutlinedTextField(
             value = query,
             onValueChange = { query = it },

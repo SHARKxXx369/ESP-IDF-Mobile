@@ -471,4 +471,16 @@
     <string name="git_failed">Git falló: %1$s</string>
     <string name="git_not_idf">Ese repositorio no tiene CMakeLists.txt en la raíz.</string>
     <string name="git_skipped">Clonado. %1$d archivos binarios o grandes quedan en Git pero no se usan al compilar.</string>
+    <!-- menuconfig -->
+    <string name="menuconfig_open">Menuconfig completo</string>
+    <string name="menuconfig_configuring">Configurando el proyecto… (la primera vez tarda cerca de un minuto)</string>
+    <string name="menuconfig_search">Buscar opciones</string>
+    <string name="menuconfig_saved">Configuración guardada en sdkconfig.defaults</string>
+    <string name="menuconfig_discard">¿Descartar los cambios?</string>
+    <string name="menuconfig_help">Ayuda</string>
+    <string name="action_back">Atrás</string>
+    <string name="action_close">Cerrar</string>
+    <string name="action_save">Guardar</string>
+    <string name="action_ok">Aceptar</string>
+    <string name="action_discard">Descartar</string>
 </resources>

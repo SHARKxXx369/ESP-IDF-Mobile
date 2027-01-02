@@ -1,6 +1,8 @@
 package com.example
 
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import com.example.ui.components.MenuconfigDialog
+import com.example.ui.viewmodel.MenuPhase
 import com.example.ui.components.isKeyboardTakingRoom
 import com.example.ui.components.UpdateNotice
 import com.example.ui.components.CloneDialog
@@ -441,6 +443,7 @@ private fun IdfStudioAppShell(
                             onCreateComponent = viewModel::createComponent,
                             onAddDependency = viewModel::addDependency,
                             onUpdateSdkConfig = viewModel::updateSdkConfigEntry,
+                            onOpenMenuconfig = viewModel::openMenuconfig,
                             onSavePartitions = viewModel::savePartitions,
                             onChangeFlashSize = viewModel::setProjectFlashSize,
                             onConfirmPartitionResize = viewModel::confirmPartitionResize,
@@ -553,6 +556,18 @@ private fun IdfStudioAppShell(
             onRetryHealth = { uiScope.launch { viewModel.buildController.refreshHealth() } },
             onNotify = viewModel::emitMessage,
             onDismiss = { viewModel.setShowServerAssistant(false) }
+        )
+    }
+
+    val menuState by viewModel.menuconfig.state.collectAsStateWithLifecycle()
+    if (menuState.phase != MenuPhase.CLOSED) {
+        MenuconfigDialog(
+            state = menuState,
+            onEnter = viewModel.menuconfig::enter,
+            onUp = viewModel.menuconfig::up,
+            onSet = viewModel.menuconfig::set,
+            onSave = viewModel.menuconfig::save,
+            onClose = viewModel.menuconfig::close
         )
     }
 
