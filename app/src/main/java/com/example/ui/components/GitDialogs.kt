@@ -16,6 +16,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -72,18 +73,25 @@ fun GitDialog(
     var url by remember(state.url) { mutableStateOf(state.url) }
     var token by remember { mutableStateOf("") }
     var message by remember { mutableStateOf("") }
+    // Kept while a commit fails; cleared once there is a new one.
+    LaunchedEffect(state.lastCommit) { message = "" }
     var name by remember(state.name) { mutableStateOf(state.name) }
     var email by remember(state.email) { mutableStateOf(state.email) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Git · $projectName") },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            // Outside the scroll: the answer to a button is seen wherever the button is.
+            Status(state)
+            Column(
+                Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 Text(
                     "${state.branch} · " + (state.lastCommit ?: stringResource(R.string.git_no_commits)),
                     style = MaterialTheme.typography.labelSmall
                 )
-                Status(state)
                 Text(
                     if (state.changes.isEmpty()) stringResource(R.string.git_clean)
                     else stringResource(R.string.git_changes, state.changes.size),
@@ -101,7 +109,7 @@ fun GitDialog(
                 Field(name, { name = it }, R.string.git_author, "git_author")
                 Field(email, { email = it }, R.string.git_email, "git_email", KeyboardType.Email)
                 Button(
-                    onClick = { onCommit(message, name, email); message = "" },
+                    onClick = { onCommit(message, name, email) },
                     enabled = !state.busy && state.changes.isNotEmpty(),
                     modifier = Modifier.testTag("git_commit")
                 ) { Text(stringResource(R.string.git_commit)) }
@@ -127,6 +135,7 @@ fun GitDialog(
                         modifier = Modifier.testTag("git_push")
                     ) { Text(stringResource(R.string.git_push)) }
                 }
+            }
             }
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.engine_close)) } }
