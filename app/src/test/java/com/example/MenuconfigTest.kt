@@ -57,4 +57,27 @@ class MenuconfigTest {
         assertTrue(Menuconfig.search(menus, values, "hidden by").isEmpty())
         assertFalse(Menuconfig.search(menus, values, "log").isEmpty())
     }
+
+    /** The real answer of the build server for a new ESP32-S3 project. */
+    @Test
+    fun readsWhatEspIdfReallySends() {
+        val real = menuconfigFixture()
+        val tree = Menuconfig.parseMenus(real)
+        val state = Menuconfig.parseValues(real)
+        val top = Menuconfig.shown(tree, state)
+        assertTrue(top.map { it.title }.containsAll(listOf("Serial flasher config", "Component config")))
+        assertTrue(top.all { Menuconfig.opens(it, state) || it.type != "menu" || it.name != null })
+
+        val hz = Menuconfig.search(tree, state, "CONFIG_FREERTOS_HZ").single()
+        assertEquals("100", state.text(hz.node))
+        assertTrue(hz.place.startsWith("Component config"))
+        val flash = Menuconfig.search(tree, state, "Flash size").first { it.node.type == "choice" }
+        assertEquals("2 MB", state.selected(flash.node)?.title)
+        assertEquals("2MB", state.values["ESPTOOLPY_FLASHSIZE"])
+    }
 }
+
+internal fun menuconfigFixture(): String =
+    java.util.zip.GZIPInputStream(
+        MenuconfigTest::class.java.getResourceAsStream("/menuconfig_open.json.gz")!!
+    ).bufferedReader().use { it.readText() }

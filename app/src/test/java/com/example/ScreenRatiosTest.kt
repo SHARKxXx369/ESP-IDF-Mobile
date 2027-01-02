@@ -14,6 +14,9 @@ import androidx.test.core.app.ActivityScenario
 import com.example.domain.BuildProgress
 import com.example.domain.BuildRunState
 import com.example.domain.BuildSize
+import com.example.domain.Menuconfig
+import com.example.ui.viewmodel.MenuPhase
+import com.example.ui.viewmodel.MenuconfigState
 import com.example.hardware.AttachedUsbDevice
 import com.example.hardware.UsbDriverType
 import com.example.ui.viewmodel.BuildPanelUiState
@@ -76,6 +79,11 @@ class ScreenRatiosTest(private val label: String, private val w: Int, private va
             compose.waitForIdle()
             shot(scenario, "panel")
             assertUsable("build_log_area")
+
+            scenario.onActivity { showMenuconfig(it) }
+            compose.waitForIdle()
+            shot(scenario, "menuconfig")
+            compose.onNode(hasTestTag("menuconfig_search")).assertExists()
         }
     }
 
@@ -122,6 +130,19 @@ class ScreenRatiosTest(private val label: String, private val w: Int, private va
             elapsedS = 60.0
         )
         vm.setShowBuildPanel(true)
+    }
+
+    private fun showMenuconfig(activity: MainActivity) {
+        val vm = ViewModelProvider(activity)[MainViewModel::class.java]
+        vm.setShowBuildPanel(false)
+        val json = menuconfigFixture()
+        flow<MenuconfigState>(vm.menuconfig, "_state").value = MenuconfigState(
+            phase = MenuPhase.READY,
+            projectName = "Blink_LED",
+            menus = Menuconfig.parseMenus(json),
+            values = Menuconfig.parseValues(json),
+            dirty = true
+        )
     }
 
     /** Draws every window of the app: sheets live in their own one. */
