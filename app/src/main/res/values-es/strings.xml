@@ -406,4 +406,6 @@
     <string name="cd_search_next">Coincidencia siguiente</string>
     <string name="cd_search_replace">Reemplazar</string>
     <string name="cd_search_close">Cerrar búsqueda</string>
+    <string name="msg_target_assumed">\nEl proyecto no indica chip: se eligió ESP32-S3. Cámbialo si no es ese.</string>
+    <string name="msg_unknown_chip">Esta app no admite el chip \"%1$s\". Elige otro para el proyecto.</string>
 </resources>

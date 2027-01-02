@@ -13,6 +13,7 @@ import java.io.File
 import java.io.FileInputStream
 import java.net.HttpURLConnection
 import java.net.URL
+import java.nio.file.Files
 import java.security.MessageDigest
 import java.util.Properties
 
@@ -192,7 +193,16 @@ object Engine {
         val archive = File(c.filesDir, "chips-${pack.id}.tar.gz")
         fetch(c, pack.url, archive, pack.sha256, pack.size, pack.unpacked, cancelled)
         say(c.getString(R.string.engine_unpacking))
-        run(c, "/system/bin/tar", "-xzf", archive.absolutePath, "-C", rootfs(c).absolutePath, cancelled = cancelled)
+        // Primero a un directorio aparte: si se cancela o falla, el entorno queda como estaba.
+        val staging = File(c.filesDir, "staging-${pack.id}")
+        run(c, "/system/bin/rm", "-rf", staging.absolutePath)
+        staging.mkdirs()
+        try {
+            run(c, "/system/bin/tar", "-xzf", archive.absolutePath, "-C", staging.absolutePath, cancelled = cancelled)
+            mergeTree(staging, rootfs(c))
+        } finally {
+            run(c, "/system/bin/rm", "-rf", staging.absolutePath)
+        }
         packMarker(c, pack).apply {
             parentFile!!.mkdirs()
             val tmp = File(path + ".nuevo")
@@ -201,6 +211,23 @@ object Engine {
         }
         archive.delete()
     }
+
+    /**
+     * Mueve el contenido de [from] dentro de [into] solo con renombrados (mismo sistema de archivos):
+     * ningún archivo queda a medias.
+     */
+    fun mergeTree(from: File, into: File) {
+        fun realDir(f: File) = f.isDirectory && !Files.isSymbolicLink(f.toPath())
+        from.listFiles().orEmpty().forEach { source ->
+            val target = File(into, source.name)
+            if (realDir(source) && realDir(target)) mergeTree(source, target)
+            else if (realDir(target) || !source.renameTo(target)) throw IOException("no pude instalar ${target.name}")
+        }
+    }
+
+    /** "bytes 100-999/1000" debe continuar justo donde quedó el archivo y tener el tamaño esperado. */
+    fun validResume(contentRange: String?, have: Long, size: Long) =
+        contentRange?.trim() == "bytes $have-${size - 1}/$size"
 
     /** Descarga (o reanuda) un archivo y comprueba su huella antes de usarlo. */
     private fun fetch(c: Context, url: String, archive: File, sha: String, size: Long, unpacked: Long, cancelled: () -> Boolean) {
@@ -244,6 +271,12 @@ object Engine {
         if (have > 0) conn.setRequestProperty("Range", "bytes=$have-")
         val status = conn.responseCode
         if (status != 200 && status != 206) throw IllegalStateException(c.getString(R.string.engine_http, status))
+        if (status == 206 && !validResume(conn.getHeaderField("Content-Range"), have, size)) {
+            // No se mezcla con lo ya descargado: la próxima vez empieza de cero.
+            conn.disconnect()
+            dest.delete()
+            throw IllegalStateException(c.getString(R.string.engine_incomplete))
+        }
         var done = if (status == 206) have else 0L
         var last = -1L
         conn.inputStream.use { input ->

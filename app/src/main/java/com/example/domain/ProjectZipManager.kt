@@ -5,6 +5,7 @@ import android.net.Uri
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
+import java.text.Normalizer
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
@@ -16,7 +17,9 @@ data class ImportedZipProject(
     val files: Map<String, String>,
     val skippedFiles: List<String> = emptyList(),
     /** Files that are part of the project but could not be imported (binary, unknown type or size limit). */
-    val unsupportedFiles: List<String> = emptyList()
+    val unsupportedFiles: List<String> = emptyList(),
+    /** The project did not say which chip it is for, so ESP32-S3 was chosen. */
+    val targetAssumed: Boolean = false
 )
 
 object ProjectZipManager {
@@ -62,6 +65,26 @@ object ProjectZipManager {
         }
     }
 
+    /**
+     * Rejects names that two readers could resolve differently: repeated entries, names that only
+     * differ in case or Unicode form, and a file that is also a folder.
+     */
+    fun checkEntryNames(names: Collection<String>) {
+        val files = HashSet<String>()
+        val folders = HashSet<String>()
+        for (name in names) {
+            val parts = name.replace('\\', '/').split('/')
+            require(parts.none { it.isEmpty() || it == "." || it == ".." } && '\u0000' !in name) {
+                "Unsafe path in ZIP: $name"
+            }
+            val key = parts.map { Normalizer.normalize(it, Normalizer.Form.NFC).lowercase() }
+            require(files.add(key.joinToString("/"))) { "Repeated or colliding name in ZIP: $name" }
+            for (i in 1 until key.size) folders.add(key.subList(0, i).joinToString("/"))
+        }
+        val clash = files.firstOrNull { it in folders }
+        require(clash == null) { "ZIP uses the same name for a file and a folder: $clash" }
+    }
+
     /** A text extension is not enough. A few stray Latin-1 accents are still accepted. */
     private fun looksBinary(bytes: ByteArray, text: String): Boolean =
         bytes.any { it == 0.toByte() } || text.count { it == '\uFFFD' } > text.length / 20
@@ -75,6 +98,7 @@ object ProjectZipManager {
             val rawEntries = linkedMapOf<String, String>()
             val skippedFiles = mutableListOf<String>()
             val unsupportedFiles = mutableListOf<String>()
+            val seenNames = mutableListOf<String>()
             resolver.openInputStream(sourceUri)?.use { input ->
                 ZipInputStream(input).use { zis ->
                     var entry = zis.nextEntry
@@ -83,6 +107,7 @@ object ProjectZipManager {
                     while (entry != null) {
                         val name = entry.name.replace('\\', '/')
                         if (!entry.isDirectory) {
+                            seenNames.add(name)
                             if (isExcludedDirectoryPath(name)) {
                                 skippedFiles.add(name)
                             } else if (name.contains("..") || name.startsWith("/") ||
@@ -117,6 +142,7 @@ object ProjectZipManager {
                     }
                 }
             } ?: error("Unable to open ZIP archive")
+            checkEntryNames(seenNames)
 
             if (rawEntries.isEmpty()) {
                 error("ZIP archive contains no readable ESP-IDF source or config files.")
@@ -143,8 +169,11 @@ object ProjectZipManager {
             val projectName = stripPrefix.removeSuffix("/").ifBlank { fallbackName }
             val sdkConfig = normalizedFiles["sdkconfig.defaults"]
                 ?: normalizedFiles["sdkconfig"].orEmpty()
-            val targetId = SdkConfigParser.readString(sdkConfig, "CONFIG_IDF_TARGET") ?: "esp32s3"
-            val target = EspTarget.fromId(targetId)
+            val targetId = SdkConfigParser.readString(sdkConfig, "CONFIG_IDF_TARGET")
+            // Never build for another chip than the one the project asks for.
+            val target = if (targetId == null) EspTarget.ESP32_S3 else requireNotNull(EspTarget.fromIdOrNull(targetId)) {
+                "Chip not supported by this app: $targetId"
+            }
             val flashMb = SdkConfigParser.readFlashSizeMb(sdkConfig) ?: target.defaultFlashMb
 
             ImportedZipProject(
@@ -153,7 +182,8 @@ object ProjectZipManager {
                 flashSizeMb = flashMb,
                 files = normalizedFiles,
                 skippedFiles = skippedFiles.map { it.removePrefix(stripPrefix).trimStart('/') },
-                unsupportedFiles = unsupportedFiles.map { it.removePrefix(stripPrefix).trimStart('/') }
+                unsupportedFiles = unsupportedFiles.map { it.removePrefix(stripPrefix).trimStart('/') },
+                targetAssumed = targetId == null
             )
         }
     }

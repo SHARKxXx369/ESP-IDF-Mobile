@@ -407,4 +407,6 @@
     <string name="cd_search_next">Next match</string>
     <string name="cd_search_replace">Replace</string>
     <string name="cd_search_close">Close search</string>
+    <string name="msg_target_assumed">\nThe project does not name a chip: ESP32-S3 was chosen. Change it if needed.</string>
+    <string name="msg_unknown_chip">This app does not support the chip \"%1$s\". Choose another one for the project.</string>
 </resources>

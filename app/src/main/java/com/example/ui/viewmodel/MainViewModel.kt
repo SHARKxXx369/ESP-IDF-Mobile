@@ -397,7 +397,8 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
                     val names = missing.take(3).joinToString() + if (missing.size > 3) "…" else ""
                     str(R.string.msg_missing, missing.size, names)
                 } else ""
-                emitMessage(str(R.string.msg_imported, imported.name, imported.files.size, skippedSuffix, missingSuffix))
+                val chipSuffix = if (imported.targetAssumed) str(R.string.msg_target_assumed) else ""
+                emitMessage(str(R.string.msg_imported, imported.name, imported.files.size, skippedSuffix, missingSuffix) + chipSuffix)
             }.onFailure { err ->
                 emitMessage(str(R.string.msg_import_failed, err.message.toString()))
             }

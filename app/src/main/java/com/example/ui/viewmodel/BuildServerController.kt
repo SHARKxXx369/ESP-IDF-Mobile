@@ -299,7 +299,11 @@ class BuildServerController(
         cachedResolver = resolver
         cancelFlashFlag.set(false)
         activeBuildMode = mode
-        val target = EspTarget.fromId(project.targetId)
+        val target = EspTarget.fromIdOrNull(project.targetId)
+        if (target == null) {
+            onNotify(str(R.string.msg_unknown_chip, project.targetId))
+            return
+        }
         val serverProjectName = BuildServerClient.sanitizeForServer(project.name)
         activeBuildProjectId = project.id
         activeBuildProjectDisplayName = project.name
