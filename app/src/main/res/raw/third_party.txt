@@ -21,3 +21,7 @@ build engine screen, under "Licenses".
 Inter and Space Grotesk (fonts)
 License: SIL Open Font License 1.1
 Sources: https://github.com/rsms/inter and https://github.com/floriankarsten/space-grotesk
+
+Eclipse JGit 5.13 (Git client)
+License: Eclipse Distribution License 1.0 (BSD 3-clause)
+Source: https://github.com/eclipse-jgit/jgit

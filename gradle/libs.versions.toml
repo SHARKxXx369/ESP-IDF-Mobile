@@ -11,6 +11,7 @@ activityCompose = "1.10.1"
 kotlin = "2.4.21"
 composeBom = "2026.06.01"
 soraEditor = "0.24.7"
+jgit = "5.13.5.202508271544-r"
 googleDevtoolsKsp = "2.3.14"
 navigationCompose = "2.8.9"
 roomRuntime = "2.7.0"
@@ -44,6 +45,7 @@ googleid = "1.1.1"
 
 
 [libraries]
+jgit = { group = "org.eclipse.jgit", name = "org.eclipse.jgit", version.ref = "jgit" }
 sora-editor = { group = "io.github.rosemoe", name = "editor", version.ref = "soraEditor" }
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
 junit = { group = "junit", name = "junit", version.ref = "junit" }

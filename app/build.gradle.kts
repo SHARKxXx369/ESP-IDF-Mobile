@@ -131,6 +131,8 @@ dependencies {
   implementation(libs.moshi.kotlin)
   // Native code editor (LGPL-2.1): https://github.com/Rosemoe/sora-editor
   implementation(libs.sora.editor)
+  // Git client (EDL 1.0). The 5.13 line still runs on Android.
+  implementation(libs.jgit)
   // implementation(libs.okhttp)
   // implementation(libs.play.services.location)
   // implementation(libs.retrofit)
