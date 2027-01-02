@@ -27,21 +27,25 @@ object EditorTools {
         return Change(start, old.length - tail, new.substring(start, new.length - tail))
     }
 
+    /** Where the next letter of the word being typed, or erased, would be. */
+    data class TypingPoint(val at: Int, val erasing: Boolean)
+
     /**
-     * True when [change] goes on with the word being typed or erased at [at], so that one undo
-     * takes back the word and not each letter.
+     * True when [change] goes on with the word being typed or erased at [point], so that one undo
+     * takes back the word and not each letter. Typing and erasing are separate steps.
      */
-    fun continuesTyping(at: Int?, change: Change, removed: String): Boolean = when {
-        at == null -> false
-        removed.isEmpty() && change.insert.length == 1 -> isWordChar(change.insert[0]) && change.start == at
-        change.insert.isEmpty() && removed.length == 1 -> isWordChar(removed[0]) && change.end == at
-        else -> false
+    fun continuesTyping(point: TypingPoint?, change: Change, removed: String): Boolean {
+        val next = typingPoint(change, removed) ?: return false
+        if (point == null || point.erasing != next.erasing) return false
+        return point.at == if (next.erasing) change.end else change.start
     }
 
-    /** Where the next letter of the same word would go, or null if this change ends the group. */
-    fun typingPoint(change: Change, removed: String): Int? = when {
-        removed.isEmpty() && change.insert.length == 1 && isWordChar(change.insert[0]) -> change.start + 1
-        change.insert.isEmpty() && removed.length == 1 && isWordChar(removed[0]) -> change.start
+    /** The point after [change], or null if it ends the group (a space, a paste, a new line). */
+    fun typingPoint(change: Change, removed: String): TypingPoint? = when {
+        removed.isEmpty() && change.insert.length == 1 && isWordChar(change.insert[0]) ->
+            TypingPoint(change.start + 1, erasing = false)
+        change.insert.isEmpty() && removed.length == 1 && isWordChar(removed[0]) ->
+            TypingPoint(change.start, erasing = true)
         else -> null
     }
 

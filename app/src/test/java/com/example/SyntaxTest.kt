@@ -62,7 +62,7 @@ class SyntaxTest {
     @Test
     fun undoTakesBackWordsAndNotLetters() {
         var text = ""
-        var point: Int? = null
+        var point: EditorTools.TypingPoint? = null
         var steps = 0
         fun type(next: String) {
             val change = EditorTools.change(text, next)!!

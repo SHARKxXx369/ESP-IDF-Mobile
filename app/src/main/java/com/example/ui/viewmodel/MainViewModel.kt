@@ -561,7 +561,7 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     /** The draft and the spot where the word being typed goes on, to undo it in one step. */
-    private var typing: Pair<String, Int>? = null
+    private var typing: Pair<String, EditorTools.TypingPoint>? = null
 
     fun updateDraft(newText: String) {
         val cur = _editorState.value
