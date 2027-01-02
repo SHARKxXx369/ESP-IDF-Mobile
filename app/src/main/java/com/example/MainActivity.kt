@@ -3,6 +3,10 @@ package com.example
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import com.example.ui.components.isKeyboardTakingRoom
 import com.example.ui.components.UpdateNotice
+import com.example.ui.components.CloneDialog
+import com.example.ui.components.GitDialog
+import com.example.data.local.EspProjectEntity
+import com.example.git.GitViewModel
 import androidx.compose.ui.platform.LocalConfiguration
 import android.content.Intent
 import android.os.Bundle
@@ -49,6 +53,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -62,6 +68,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel as composeViewModel
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
@@ -244,6 +251,10 @@ private fun IdfStudioAppShell(
 
     UpdateNotice()
 
+    val gitViewModel: GitViewModel = composeViewModel()
+    var gitProject by remember { mutableStateOf<EspProjectEntity?>(null) }
+    var showClone by remember { mutableStateOf(false) }
+
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val useRail = maxWidth >= 600.dp
         val shortWindow = isShortWindow()
@@ -388,6 +399,14 @@ private fun IdfStudioAppShell(
                                 viewModel.exportProjectZip(context.contentResolver, proj, uri)
                             },
                             onOpenFlasher = { navigateTo(AppDestination.FLASHER) },
+                            onCloneGit = {
+                                gitViewModel.clearMessage()
+                                showClone = true
+                            },
+                            onOpenGit = { proj ->
+                                gitViewModel.open(proj) { viewModel.saveDirtyDraftNow() }
+                                gitProject = proj
+                            },
                             firstSteps = if (!showFirstSteps) null else FirstStepsState(
                                 engineReady = buildPanelState.serverStatus is ServerStatus.Connected ||
                                     buildPanelState.serverStatus is ServerStatus.Building,
@@ -535,5 +554,34 @@ private fun IdfStudioAppShell(
             onNotify = viewModel::emitMessage,
             onDismiss = { viewModel.setShowServerAssistant(false) }
         )
+    }
+
+    if (gitProject != null || showClone) {
+        val gitState by gitViewModel.state.collectAsStateWithLifecycle()
+        gitProject?.let { project ->
+            val flush: suspend () -> Unit = { viewModel.saveDirtyDraftNow() }
+            GitDialog(
+                projectName = project.name,
+                state = gitState,
+                onCommit = { message, name, email -> gitViewModel.commit(project.id, message, name, email, flush) },
+                onPush = { url, token -> gitViewModel.push(project.id, url, token, flush) },
+                onPull = { url, token -> gitViewModel.pull(project.id, url, token, flush) },
+                onForgetToken = gitViewModel::forgetToken,
+                onDismiss = { gitProject = null }
+            )
+        }
+        if (showClone) {
+            CloneDialog(
+                state = gitState,
+                onClone = { url, token ->
+                    gitViewModel.clone(url, token) { id ->
+                        viewModel.showProject(id)
+                        showClone = false
+                        navigateTo(AppDestination.EDITOR)
+                    }
+                },
+                onDismiss = { showClone = false }
+            )
+        }
     }
 }

@@ -367,9 +367,16 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
         }
     }
 
+    /** Makes a project that was just created outside this class the active one. */
+    fun showProject(projectId: Long) {
+        autosaveDirtyDraft()
+        _activeProjectId.value = projectId
+    }
+
     fun deleteProject(project: EspProjectEntity) {
         viewModelScope.launch {
             repo.deleteProject(project.id)
+            java.io.File(container.appContext.filesDir, "git/${project.id}").deleteRecursively()
             if (_activeProjectId.value == project.id) _activeProjectId.value = null
             emitMessage(str(R.string.msg_deleted, project.name))
         }
@@ -427,7 +434,7 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
         }
     }
 
-    private suspend fun saveDirtyDraftNow() {
+    suspend fun saveDirtyDraftNow() {
         val cur = _editorState.value
         if (!cur.isDirty) return
         val fileId = cur.selectedFileId ?: return

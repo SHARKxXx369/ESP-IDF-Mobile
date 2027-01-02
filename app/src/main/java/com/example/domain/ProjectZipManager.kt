@@ -166,26 +166,37 @@ object ProjectZipManager {
                 if (clean.isNotEmpty()) normalizedFiles[clean] = v
             }
 
-            val projectName = stripPrefix.removeSuffix("/").ifBlank { fallbackName }
-            val sdkConfig = normalizedFiles["sdkconfig.defaults"]
-                ?: normalizedFiles["sdkconfig"].orEmpty()
-            val targetId = SdkConfigParser.readString(sdkConfig, "CONFIG_IDF_TARGET")
-            // Never build for another chip than the one the project asks for.
-            val target = if (targetId == null) EspTarget.ESP32_S3 else requireNotNull(EspTarget.fromIdOrNull(targetId)) {
-                "Chip not supported by this app: $targetId"
-            }
-            val flashMb = SdkConfigParser.readFlashSizeMb(sdkConfig) ?: target.defaultFlashMb
-
-            ImportedZipProject(
-                name = ProjectTemplates.sanitizeProjectName(projectName),
-                target = target,
-                flashSizeMb = flashMb,
+            describe(
+                name = stripPrefix.removeSuffix("/").ifBlank { fallbackName },
                 files = normalizedFiles,
-                skippedFiles = skippedFiles.map { it.removePrefix(stripPrefix).trimStart('/') },
-                unsupportedFiles = unsupportedFiles.map { it.removePrefix(stripPrefix).trimStart('/') },
-                targetAssumed = targetId == null
+                skipped = skippedFiles.map { it.removePrefix(stripPrefix).trimStart('/') },
+                unsupported = unsupportedFiles.map { it.removePrefix(stripPrefix).trimStart('/') }
             )
         }
+    }
+
+    /** Chip and flash size of a project that comes from outside, as its own files declare them. */
+    fun describe(
+        name: String,
+        files: Map<String, String>,
+        skipped: List<String>,
+        unsupported: List<String>
+    ): ImportedZipProject {
+        val sdkConfig = files["sdkconfig.defaults"] ?: files["sdkconfig"].orEmpty()
+        val targetId = SdkConfigParser.readString(sdkConfig, "CONFIG_IDF_TARGET")
+        // Never build for another chip than the one the project asks for.
+        val target = if (targetId == null) EspTarget.ESP32_S3 else requireNotNull(EspTarget.fromIdOrNull(targetId)) {
+            "Chip not supported by this app: $targetId"
+        }
+        return ImportedZipProject(
+            name = ProjectTemplates.sanitizeProjectName(name),
+            target = target,
+            flashSizeMb = SdkConfigParser.readFlashSizeMb(sdkConfig) ?: target.defaultFlashMb,
+            files = files,
+            skippedFiles = skipped,
+            unsupportedFiles = unsupported,
+            targetAssumed = targetId == null
+        )
     }
 
     private fun isSupportedTextFile(path: String): Boolean {

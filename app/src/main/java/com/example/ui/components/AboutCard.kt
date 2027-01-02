@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -99,7 +100,9 @@ fun AboutCard(onCopied: (String) -> Unit) {
             )
             if (update.isNotEmpty()) Text(update, style = MaterialTheme.typography.bodySmall)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                val plain = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.onSurface)
                 OutlinedButton(
+                    colors = plain,
                     onClick = {
                         update = checking
                         scope.launch {
@@ -116,6 +119,7 @@ fun AboutCard(onCopied: (String) -> Unit) {
                     }
                 ) { Text(stringResource(R.string.about_check_updates)) }
                 OutlinedButton(
+                    colors = plain,
                     onClick = {
                         context.getSystemService(ClipboardManager::class.java)
                             ?.setPrimaryClip(ClipData.newPlainText("diagnostics", diagnostics(context)))

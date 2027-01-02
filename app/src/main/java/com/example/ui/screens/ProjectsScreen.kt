@@ -32,6 +32,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Archive
+import androidx.compose.material.icons.rounded.Commit
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.FileUpload
@@ -101,6 +102,8 @@ fun ProjectsScreen(
     onImportZip: (android.net.Uri) -> Unit,
     onExportZip: (EspProjectEntity, android.net.Uri) -> Unit,
     onOpenFlasher: () -> Unit,
+    onCloneGit: () -> Unit = {},
+    onOpenGit: (EspProjectEntity) -> Unit = {},
     firstSteps: FirstStepsState? = null,
     onOpenEngine: () -> Unit = {},
     onDismissFirstSteps: () -> Unit = {},
@@ -131,6 +134,13 @@ fun ProjectsScreen(
             },
             dismissButton = {
                 TextButton(onClick = { confirmImport = false }) { Text(stringResource(R.string.action_cancel)) }
+                TextButton(
+                    onClick = {
+                        confirmImport = false
+                        onCloneGit()
+                    },
+                    modifier = Modifier.testTag("import_from_git")
+                ) { Text(stringResource(R.string.git_from)) }
             }
         )
     }
@@ -265,6 +275,7 @@ fun ProjectsScreen(
                                         exportZipLauncher.launch("${project.name}.zip")
                                     },
                                     onDelete = { pendingDelete = project },
+                                    onGit = { onOpenGit(project) },
                                     modifier = Modifier.weight(1f)
                                 )
                             }
@@ -285,7 +296,8 @@ fun ProjectsScreen(
                                 pendingExport = project
                                 exportZipLauncher.launch("${project.name}.zip")
                             },
-                            onDelete = { pendingDelete = project }
+                            onDelete = { pendingDelete = project },
+                            onGit = { onOpenGit(project) }
                         )
                     }
                 }
@@ -512,6 +524,7 @@ private fun ProjectCard(
     onOpen: () -> Unit,
     onExport: () -> Unit,
     onDelete: () -> Unit,
+    onGit: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val target = EspTarget.fromId(project.targetId)
@@ -561,6 +574,17 @@ private fun ProjectCard(
                     )
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(
+                        onClick = onGit,
+                        modifier = Modifier.testTag("git_${project.name}")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Commit,
+                            contentDescription = stringResource(R.string.cd_git),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
                     IconButton(
                         onClick = onExport,
                         modifier = Modifier.testTag("export_zip_${project.name}")
