@@ -387,8 +387,8 @@
     <string name="editor_go_projects">Go to Projects</string>
     <string name="monitor_empty_connected">Connected. Waiting for output from the board. Tap EN to restart it.</string>
     <string name="new_project_more_chips">To add more chips, open the engine from the top status bar.</string>
-    <string name="engine_chips_title">More chips</string>
-    <string name="engine_chips_note">Experimental: tested on virtual chips, not yet on real boards.</string>
+    <string name="engine_chips_title">Extras</string>
+    <string name="engine_chips_note">Other chips (experimental: tested on virtual chips) and code completion.</string>
     <string name="engine_chips_size">%1$d MB download, %2$d MB installed</string>
     <string name="engine_chips_install">Install</string>
     <string name="engine_chips_installed">Installed</string>
@@ -484,4 +484,6 @@
     <string name="action_save">Save</string>
     <string name="action_ok">OK</string>
     <string name="action_discard">Discard</string>
+    <string name="engine_clangd">Code completion and errors (clangd)</string>
+    <string name="editor_problem_line">Line %1$d: %2$s</string>
 </resources>

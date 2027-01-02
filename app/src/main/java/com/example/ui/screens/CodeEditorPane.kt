@@ -73,6 +73,9 @@ import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.input.InputMode
 import com.example.ui.components.LineMarks
 import com.example.ui.components.SoraCodeEditor
+import com.example.domain.Assist
+import androidx.compose.ui.text.style.TextOverflow
+import com.example.domain.CodeAssist
 import com.example.ui.theme.LocalCodeColors
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.runtime.mutableIntStateOf
@@ -97,6 +100,8 @@ fun CodeEditorPane(
     onRenameFile: (String) -> Unit = {},
     onCreateComponent: (String) -> Unit = {},
     onAddDependency: (String, String) -> Unit = { _, _ -> },
+    assist: CodeAssist = CodeAssist(),
+    onAssist: (String, Int) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier
 ) {
     var showAddDialog by remember { mutableStateOf(false) }
@@ -146,10 +151,15 @@ fun CodeEditorPane(
 
     val cmake = editorState.selectedFilePath.endsWith(".txt") || editorState.selectedFilePath.endsWith(".cmake")
     val draft = editorState.draftContent
-    val suggestions = remember(draft, cursor, selecting, cmake, focused, editorState.isPreviewMode) {
+    val path = editorState.selectedFilePath
+    val suggestions = remember(draft, cursor, selecting, cmake, focused, editorState.isPreviewMode, assist, path) {
+        val at = cursor.coerceAtMost(draft.length)
         if (!focused || editorState.isPreviewMode || selecting) emptyList()
-        else EditorTools.completions(draft, cursor.coerceAtMost(draft.length), cmake)
+        else Assist.suggestions(assist, path, draft, at).ifEmpty { EditorTools.completions(draft, at, cmake) }
     }
+    LaunchedEffect(path, draft, cursor) { onAssist(draft, cursor.coerceAtMost(draft.length)) }
+    val diagnostics = if (assist.diagnosticsPath == path) assist.diagnostics else emptyList()
+    val cursorLine = remember(draft, cursor) { Assist.position(draft, cursor).first + 1 }
 
     val configuration = LocalConfiguration.current
     val tabLabels = remember(files) { ProjectPaths.tabLabels(files.map { it.relativePath }) }
@@ -432,9 +442,10 @@ fun CodeEditorPane(
         val errorMark = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.50f).toArgb()
         val warnMark = LocalCodeColors.current.warn.copy(alpha = 0.14f).toArgb()
         val targetMark = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.70f).toArgb()
-        val marks = remember(activeProblemLines, editorState.highlightLine, errorMark, warnMark, targetMark) {
+        val marks = remember(activeProblemLines, diagnostics, editorState.highlightLine, errorMark, warnMark, targetMark) {
             val target = editorState.highlightLine?.let { mapOf(it to targetMark) }.orEmpty()
-            LineMarks(target + activeProblemLines.mapValues { if (it.value) errorMark else warnMark })
+            val problems = activeProblemLines + Assist.marks(diagnostics)
+            LineMarks(target + problems.mapValues { if (it.value) errorMark else warnMark })
         }
         Box(
             modifier = Modifier
@@ -474,6 +485,26 @@ fun CodeEditorPane(
                 modifier = Modifier
                     .fillMaxSize()
                     .testTag("code_editor")
+            )
+        }
+
+        // One line of clangd: the problem under the cursor, or why there is no help yet.
+        val problem = Assist.highlight(diagnostics, cursorLine)
+        val assistLine = problem?.let { stringResource(R.string.editor_problem_line, it.line, it.message) }
+            ?: assist.notice
+        if (!isShort && assistLine.isNotEmpty() && Assist.isSource(path)) {
+            Text(
+                text = assistLine,
+                style = MaterialTheme.typography.labelSmall,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                color = if (problem?.severity == "error") MaterialTheme.colorScheme.error
+                else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(MaterialTheme.colorScheme.surfaceContainer)
+                    .padding(horizontal = 12.dp, vertical = 4.dp)
+                    .testTag("editor_diagnostic")
             )
         }
 

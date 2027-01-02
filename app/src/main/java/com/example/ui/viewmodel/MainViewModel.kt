@@ -131,6 +131,14 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
     )
     val buildPanelState: StateFlow<BuildPanelUiState> = buildController.state
 
+    val assist = AssistController(container.appContext, viewModelScope, container.buildServerClient)
+
+    fun requestAssist(draft: String, cursor: Int) {
+        val project = activeProject.value ?: return
+        if (buildPanelState.value.runState.isActive) return
+        assist.request(project.name, _editorState.value.selectedFilePath, draft, cursor)
+    }
+
     val menuconfig = MenuconfigController(
         appContext = container.appContext,
         scope = viewModelScope,

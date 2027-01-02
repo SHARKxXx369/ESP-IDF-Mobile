@@ -15,6 +15,10 @@ ESP-IDF 6.1.1 (downloaded by the build engine, not inside the APK)
 License: Apache License 2.0, with components under their own licenses
 Source: https://github.com/espressif/esp-idf
 
+clangd for ESP-IDF, esp-21.1.3 (optional download, not inside the APK)
+License: Apache License 2.0 with LLVM exceptions
+Source: https://github.com/espressif/llvm-project
+
 The licenses of proot, libtalloc and libandroid-shmem are listed in the
 build engine screen, under "Licenses".
 

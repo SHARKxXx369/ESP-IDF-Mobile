@@ -165,7 +165,7 @@ object Engine {
         val p = Properties().apply { load(text.reader()) }
         return p.stringPropertyNames().filter { it.endsWith(".targets") }.map { it.removeSuffix(".targets") }.sorted().map { id ->
             ChipPack(
-                id, p.getProperty("$id.targets").split(","), p.getProperty("$id.url"), p.getProperty("$id.sha256"),
+                id, p.getProperty("$id.targets").split(",").filter { it.isNotBlank() }, p.getProperty("$id.url"), p.getProperty("$id.sha256"),
                 p.getProperty("$id.size").toLong(), p.getProperty("$id.unpacked").toLong()
             )
         }

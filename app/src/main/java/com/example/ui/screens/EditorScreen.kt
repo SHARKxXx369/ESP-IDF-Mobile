@@ -1,6 +1,7 @@
 package com.example.ui.screens
 
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import com.example.domain.CodeAssist
 import com.example.ui.components.isKeyboardTakingRoom
 import androidx.compose.ui.platform.LocalConfiguration
 import com.example.ui.components.isShortWindow
@@ -79,6 +80,8 @@ fun EditorScreen(
     onAddDependency: (String, String) -> Unit = { _, _ -> },
     onUpdateSdkConfig: (String, SdkConfigValue) -> Unit,
     onOpenMenuconfig: () -> Unit = {},
+    assist: CodeAssist = CodeAssist(),
+    onAssist: (String, Int) -> Unit = { _, _ -> },
     onSavePartitions: (List<PartitionEntry>) -> Unit,
     onChangeFlashSize: (Int) -> Unit,
     onConfirmPartitionResize: (Boolean) -> Unit,
@@ -248,6 +251,8 @@ fun EditorScreen(
                     onRenameFile = onRenameFile,
                     onCreateComponent = onCreateComponent,
                     onAddDependency = onAddDependency,
+                    assist = assist,
+                    onAssist = onAssist,
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth()

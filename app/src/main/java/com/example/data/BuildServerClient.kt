@@ -214,11 +214,23 @@ class BuildServerClient(
         projectName: String,
         action: String,
         body: String = "{}"
+    ): Result<String> = projectPost("config", token, projectName, action, body)
+
+    /** clangd over a configured project: complete or check. Returns the JSON answer. */
+    suspend fun lsp(token: String, projectName: String, action: String, body: String): Result<String> =
+        projectPost("lsp", token, projectName, action, body)
+
+    private suspend fun projectPost(
+        service: String,
+        token: String,
+        projectName: String,
+        action: String,
+        body: String
     ): Result<String> = withContext(Dispatchers.IO) {
         runCatching {
             require(isValidProjectName(projectName)) { "Invalid project name '$projectName'." }
             val conn = openConnection(
-                path = "/config/$projectName/$action",
+                path = "/$service/$projectName/$action",
                 method = "POST",
                 token = token,
                 contentType = "application/json; charset=utf-8",

@@ -179,7 +179,8 @@ private fun ChipPacks(changes: Long) {
         ) {
             Column(Modifier.weight(1f)) {
                 Text(
-                    pack.targets.joinToString(", ") { EspTarget.fromId(it).displayName },
+                    if (pack.targets.isEmpty()) stringResource(R.string.engine_clangd)
+                    else pack.targets.joinToString(", ") { EspTarget.fromId(it).displayName },
                     style = MaterialTheme.typography.bodyLarge
                 )
                 Text(

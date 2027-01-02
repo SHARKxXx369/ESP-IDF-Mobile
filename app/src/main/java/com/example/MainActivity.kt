@@ -444,6 +444,8 @@ private fun IdfStudioAppShell(
                             onAddDependency = viewModel::addDependency,
                             onUpdateSdkConfig = viewModel::updateSdkConfigEntry,
                             onOpenMenuconfig = viewModel::openMenuconfig,
+                            assist = viewModel.assist.state.collectAsStateWithLifecycle().value,
+                            onAssist = viewModel::requestAssist,
                             onSavePartitions = viewModel::savePartitions,
                             onChangeFlashSize = viewModel::setProjectFlashSize,
                             onConfirmPartitionResize = viewModel::confirmPartitionResize,

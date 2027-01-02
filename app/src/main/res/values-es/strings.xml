@@ -386,8 +386,8 @@
     <string name="editor_go_projects">Ir a Proyectos</string>
     <string name="monitor_empty_connected">Conectado. Esperando datos de la placa. Toca EN para reiniciarla.</string>
     <string name="new_project_more_chips">Para agregar más chips, abre el motor desde la barra de estado superior.</string>
-    <string name="engine_chips_title">Más chips</string>
-    <string name="engine_chips_note">Experimental: probados en chips virtuales, aún no en placas reales.</string>
+    <string name="engine_chips_title">Extras</string>
+    <string name="engine_chips_note">Otros chips (experimentales: probados en chips virtuales) y autocompletado.</string>
     <string name="engine_chips_size">Descarga de %1$d MB, ocupa %2$d MB</string>
     <string name="engine_chips_install">Instalar</string>
     <string name="engine_chips_installed">Instalado</string>
@@ -483,4 +483,6 @@
     <string name="action_save">Guardar</string>
     <string name="action_ok">Aceptar</string>
     <string name="action_discard">Descartar</string>
+    <string name="engine_clangd">Autocompletado y errores (clangd)</string>
+    <string name="editor_problem_line">Línea %1$d: %2$s</string>
 </resources>
