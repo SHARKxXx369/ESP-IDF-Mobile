@@ -8,7 +8,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithTag
 import com.example.ui.screens.CodeEditorPane
 import com.example.ui.viewmodel.EditorState
 import io.github.rosemoe.sora.widget.CodeEditor
@@ -107,6 +109,10 @@ class EditorGutterTest {
         compose.runOnIdle {
             assertEquals(true, editor.isFocused)
             assertEquals(1, undone)
+            editor.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ESCAPE))
         }
+        // Esc hands the keyboard to the toolbar, where the arrows move between controls.
+        compose.onNodeWithTag("editor_search_button").assertIsFocused()
+        compose.runOnIdle { assertFalse(editor.isFocused) }
     }
 }

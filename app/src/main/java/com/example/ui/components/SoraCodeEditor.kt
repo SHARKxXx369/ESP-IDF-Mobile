@@ -214,6 +214,9 @@ private fun createEditor(context: Context, controller: CodeEditorController): Co
     view.setTextSize(12f)
     view.setWordwrap(false)
     view.setPinLineNumber(true)
+    val dp = context.resources.displayMetrics.density
+    view.setLineNumberMarginLeft(8 * dp)
+    view.setDividerMargin(6 * dp)
     view.setUndoEnabled(false)
     view.setLigatureEnabled(false)
     view.tabWidth = 4
