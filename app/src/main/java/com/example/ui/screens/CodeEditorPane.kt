@@ -67,6 +67,8 @@ import com.example.ui.components.EditorShortcut
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.input.InputMode
 import com.example.ui.components.LineMarks
 import com.example.ui.components.SoraCodeEditor
 import com.example.ui.theme.LocalCodeColors
@@ -112,6 +114,7 @@ fun CodeEditorPane(
     // Where the keyboard lands when it leaves the code.
     val leaveTarget = remember { FocusRequester() }
     val hostView = LocalView.current
+    val inputMode = LocalInputModeManager.current
 
     var searchOpen by remember { mutableStateOf(false) }
     var showReplace by remember { mutableStateOf(false) }
@@ -434,6 +437,8 @@ fun CodeEditorPane(
                 onShortcut = { shortcut ->
                     when (shortcut) {
                         EditorShortcut.LEAVE -> {
+                            // Buttons refuse the focus in touch mode, and Esc alone does not leave it.
+                            inputMode.requestInputMode(InputMode.Keyboard)
                             hostView.findFocus()?.clearFocus()
                             // The button is not on screen while search takes the toolbar's place.
                             runCatching { leaveTarget.requestFocus() }
