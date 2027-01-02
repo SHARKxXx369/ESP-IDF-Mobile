@@ -65,7 +65,7 @@ class SyntaxTest {
         var point: Int? = null
         var steps = 0
         fun type(next: String) {
-            val change = EditorTools.change(text, next)
+            val change = EditorTools.change(text, next)!!
             val removed = text.substring(change.start, change.end)
             if (!EditorTools.continuesTyping(point, change, removed)) steps++
             point = EditorTools.typingPoint(change, removed)

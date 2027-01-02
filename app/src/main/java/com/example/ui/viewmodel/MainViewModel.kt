@@ -566,7 +566,7 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
     fun updateDraft(newText: String) {
         val cur = _editorState.value
         if (newText == cur.draftContent) return
-        val change = EditorTools.change(cur.draftContent, newText)
+        val change = EditorTools.change(cur.draftContent, newText) ?: return
         val removed = cur.draftContent.substring(change.start, change.end)
         // Only while nothing else touched the draft: undo, redo or another file end the word.
         val at = typing?.takeIf { it.first == cur.draftContent }?.second
